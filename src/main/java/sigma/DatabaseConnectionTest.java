@@ -1,7 +1,6 @@
 package sigma;
 
 import java.sql.SQLException;
-
 import sigma.config.DatabaseConnection;
 
 public final class DatabaseConnectionTest {
