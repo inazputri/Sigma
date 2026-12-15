@@ -6,7 +6,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Properties;
 
-/** Memuat konfigurasi database dari file database.properties di root proyek. */
 public final class DatabaseConfig {
     private final String url;
     private final String username;
@@ -22,9 +21,7 @@ public final class DatabaseConfig {
         Path configPath = Path.of("database.properties");
         if (!Files.isRegularFile(configPath)) {
             throw new IllegalStateException(
-                "File database.properties tidak ditemukan di root proyek. " +
-                "Salin database.properties.example menjadi database.properties."
-            );
+                "File database.properties tidak ditemukan di root proyek. "            );
         }
 
         Properties properties = new Properties();
@@ -40,9 +37,9 @@ public final class DatabaseConfig {
         String username = requireProperty(properties, "db.username");
         String password = properties.getProperty("db.password", "");
 
-        if (!url.startsWith("jdbc:mariadb://")) {
+        if (!url.startsWith("jdbc:mysql://")) {
             throw new IllegalStateException(
-                "db.url harus menggunakan format jdbc:mariadb://"
+                "db.url harus menggunakan format jdbc:mysql://"
             );
         }
 
