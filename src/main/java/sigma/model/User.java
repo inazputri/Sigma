@@ -3,15 +3,17 @@ package sigma.model;
 public abstract class User {
     protected final long userId;
     protected final String fullName;
+    protected final String username;
     protected final String email;
     protected final String passwordHash;
     protected final String nimNip;
     protected final String phone;
     protected final boolean active;
 
-    protected User(long userId, String fullName, String email, String passwordHash, String nimNip, String phone, boolean active) {
+    protected User(long userId, String fullName, String username, String email, String passwordHash, String nimNip, String phone, boolean active) {
         this.userId = userId;
         this.fullName = fullName;
+        this.username = username;
         this.email = email;
         this.passwordHash = passwordHash;
         this.nimNip = nimNip;
@@ -25,6 +27,10 @@ public abstract class User {
 
     public String getFullName() {
         return fullName;
+    }
+
+    public String getUsername() {
+        return username;
     }
 
     public String getEmail() {
@@ -47,18 +53,5 @@ public abstract class User {
         return active;
     }
 
-    public abstract String getHakAkses();
-
-    public abstract String openDashboard();
-
-    @Override
-    public String toString() {
-        return "User{" +
-                "userId=" + userId +
-                ", fullName='" + fullName + '\'' +
-                ", email='" + email + '\'' +
-                ", role='" + getHakAkses() + '\'' +
-                ", active=" + active +
-                '}';
-    }
+    public abstract String getRole();
 }

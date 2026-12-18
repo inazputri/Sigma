@@ -1,18 +1,12 @@
 package sigma.model;
 
 public final class Mahasiswa extends User {
-    public Mahasiswa(long userId, String fullName, String email, String passwordHash, String nimNip, String phone, boolean active){
-        super(userId, fullName, email, passwordHash, nimNip, phone, active);
+    public Mahasiswa(long userId, String fullName, String username, String email, String passwordHash, String nimNip, String phone, boolean active){
+        super(userId, fullName, username, email, passwordHash, nimNip, phone, active);
     }
 
     @Override
-    public String getHakAkses() {
+    public String getRole() {
         return "MAHASISWA";
     }
-
-    @Override
-    public String openDashboard() {
-        return "MAHASISWA";
-    }
-    
 }
