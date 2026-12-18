@@ -13,7 +13,6 @@ import sigma.service.AuthService;
 public class LoginFrame extends JFrame {
 
     private final AuthService authService;
-
     private final JTextField usernameField;
     private final JPasswordField passwordField;
     private final JButton loginButton;
@@ -119,10 +118,11 @@ public class LoginFrame extends JFrame {
                     Optional<User> result = get();
 
                     if (result.isEmpty()) {
+                        usernameField.setText("");
+                        passwordField.setText("");
+                        usernameField.requestFocusInWindow();
                         statusLabel.setForeground(Color.RED);
-                        statusLabel.setText(
-                            "Username atau password salah."
-                        );
+                        statusLabel.setText("Username atau password salah.");
                         return;
                     }
 
