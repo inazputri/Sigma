@@ -1,3 +1,4 @@
+
 package sigma.config;
 
 import java.sql.Connection;
@@ -5,21 +6,28 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 
 public final class DatabaseConnection {
+
+    private static final DatabaseConfig CONFIG =
+            DatabaseConfig.load();
+
+    static {
+        try {
+            Class.forName("com.mysql.cj.jdbc.Driver");
+        } catch (ClassNotFoundException e) {
+            throw new ExceptionInInitializerError(
+                "MySQL Connector/J tidak ditemukan. Periksa folder lib."
+            );
+        }
+    }
+
     private DatabaseConnection() {
     }
 
     public static Connection getConnection() throws SQLException {
-        DatabaseConfig config = DatabaseConfig.load();
-        try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
-        } catch (ClassNotFoundException exception) {
-            throw new SQLException(
-                "MariaDB JDBC Driver tidak ditemukan. Periksa JAR di folder lib.", exception
-            );
-        }
-
         return DriverManager.getConnection(
-            config.getUrl(), config.getUsername(), config.getPassword()
+            CONFIG.getUrl(),
+            CONFIG.getUsername(),
+            CONFIG.getPassword()
         );
     }
 

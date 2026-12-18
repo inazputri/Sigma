@@ -1,3 +1,4 @@
+
 package sigma.config;
 
 import java.io.IOException;
@@ -7,6 +8,7 @@ import java.nio.file.Path;
 import java.util.Properties;
 
 public final class DatabaseConfig {
+
     private final String url;
     private final String username;
     private final String password;
@@ -18,40 +20,47 @@ public final class DatabaseConfig {
     }
 
     public static DatabaseConfig load() {
-        Path configPath = Path.of("database.properties");
-        if (!Files.isRegularFile(configPath)) {
-            throw new IllegalStateException(
-                "File database.properties tidak ditemukan di root proyek. "            );
-        }
+        Path path = Path.of("database.properties");
 
-        Properties properties = new Properties();
-        try (InputStream input = Files.newInputStream(configPath)) {
-            properties.load(input);
-        } catch (IOException exception) {
+        if (!Files.isRegularFile(path)) {
             throw new IllegalStateException(
-                "Gagal membaca database.properties: " + exception.getMessage(), exception
+                "File database.properties tidak ditemukan."
             );
         }
 
-        String url = requireProperty(properties, "db.url");
-        String username = requireProperty(properties, "db.username");
-        String password = properties.getProperty("db.password", "");
+        Properties properties = new Properties();
 
-        if (!url.startsWith("jdbc:mysql://")) {
+        try (InputStream input = Files.newInputStream(path)) {
+            properties.load(input);
+        } catch (IOException e) {
+            throw new IllegalStateException(
+                "Gagal membaca database.properties.", e
+            );
+        }
+
+        String url = properties.getProperty("db.url");
+        String username = properties.getProperty("db.username");
+        String password = properties.getProperty("db.password");
+
+        if (url == null || !url.startsWith("jdbc:mysql://")) {
             throw new IllegalStateException(
                 "db.url harus menggunakan format jdbc:mysql://"
             );
         }
 
-        return new DatabaseConfig(url, username, password);
-    }
-
-    private static String requireProperty(Properties properties, String key) {
-        String value = properties.getProperty(key);
-        if (value == null || value.isBlank()) {
-            throw new IllegalStateException("Properti " + key + " belum diisi.");
+        if (username == null || username.isBlank()) {
+            throw new IllegalStateException(
+                "db.username belum diisi."
+            );
         }
-        return value.trim();
+
+        if (password == null) {
+            throw new IllegalStateException(
+                "db.password belum diisi."
+            );
+        }
+
+        return new DatabaseConfig(url, username, password);
     }
 
     public String getUrl() {

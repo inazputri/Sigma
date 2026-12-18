@@ -1,22 +1,23 @@
 package sigma;
-
+import java.sql.Connection;
 import java.sql.SQLException;
 import sigma.config.DatabaseConnection;
 
-public final class DatabaseConnectionTest {
-    private DatabaseConnectionTest() {
-    }
+public class DatabaseConnectionTest {
 
     public static void main(String[] args) {
-        try {
-            boolean connected = DatabaseConnection.testConnection();
-            System.out.println(connected
-                ? "Koneksi ke database SIGMA berhasil."
-                : "Koneksi ke database SIGMA gagal: koneksi tidak valid.");
-        } catch (SQLException | IllegalStateException exception) {
-            System.err.println("Gagal menghubungkan database SIGMA.");
-            System.err.println("Detail: " + exception.getMessage());
-            System.exit(1);
+        try (Connection connection =
+                DatabaseConnection.getConnection()) {
+
+            System.out.println("Koneksi database berhasil!");
+            System.out.println("Database: " +
+                    connection.getCatalog());
+            System.out.println("Status: " +
+                    connection.isValid(5));
+
+        } catch (SQLException e) {
+            System.err.println("Koneksi database gagal!");
+            e.printStackTrace();
         }
     }
 }
