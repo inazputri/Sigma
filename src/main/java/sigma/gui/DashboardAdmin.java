@@ -238,7 +238,6 @@ public class DashboardAdmin extends JFrame {
         new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() {
-                // Siap disambungkan ke ApprovalService (Anggota 3)
                 return null;
             }
 

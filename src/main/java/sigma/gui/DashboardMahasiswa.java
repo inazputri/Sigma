@@ -77,7 +77,6 @@ public class DashboardMahasiswa extends JFrame {
         header.add(headerLeft, BorderLayout.WEST);
         header.add(logoutButton, BorderLayout.EAST);
 
-        // === AWAL BAGIAN ANGGOTA 4: Tab navigasi & pemuatan data awal ===
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Daftar & Detail Gedung", buildGedungTab());
         tabs.addTab("Ajukan Reservasi", buildReservasiTab());
