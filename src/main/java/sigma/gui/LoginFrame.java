@@ -1,29 +1,37 @@
-
 package sigma.gui;
 
-import java.awt.*;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.GridLayout;
+import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
-import javax.swing.*;
+
+import javax.swing.JButton;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JPasswordField;
+import javax.swing.JTextField;
+import javax.swing.SwingConstants;
+import javax.swing.SwingWorker;
 import javax.swing.border.EmptyBorder;
+
 import sigma.model.User;
 import sigma.service.AuthService;
 
 public class LoginFrame extends JFrame {
 
-    private final AuthService authService;
+    private final AuthService authService = new AuthService();
+
     private final JTextField usernameField;
     private final JPasswordField passwordField;
     private final JButton loginButton;
     private final JLabel statusLabel;
-    private final JLabel usernameAdmin;
-    private final JLabel passwordAdmin;
-    private final JLabel usernameMahasiswa;
-    private final JLabel passwordMahasiswa;
 
     public LoginFrame() {
-        authService = new AuthService();
 
         setTitle("SIGMA - Login");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -31,33 +39,41 @@ public class LoginFrame extends JFrame {
         setResizable(false);
         setLocationRelativeTo(null);
 
-        JPanel mainPanel = new JPanel(new BorderLayout(15, 15));
-        mainPanel.setBorder(new EmptyBorder(25, 30, 25, 30));
+        JPanel mainPanel = new JPanel(
+            new BorderLayout(15, 15)
+        );
+
+        mainPanel.setBorder(
+            new EmptyBorder(25, 30, 25, 30)
+        );
 
         JLabel titleLabel = new JLabel(
             "SIGMA",
             SwingConstants.CENTER
         );
-        titleLabel.setFont(new Font("SansSerif", Font.BOLD, 28));
+
+        titleLabel.setFont(
+            new Font("SansSerif", Font.BOLD, 28)
+        );
 
         JLabel subtitleLabel = new JLabel(
             "Sistem Informasi Gedung Universitas Mataram",
             SwingConstants.CENTER
         );
 
-        usernameAdmin = new JLabel("admin");
-        passwordAdmin = new JLabel("admin123");
-        usernameMahasiswa = new JLabel("mahasiswa");
-        passwordMahasiswa = new JLabel("mahasiswa123");
-        
-        JPanel headerPanel = new JPanel(new GridLayout(2, 1, 5, 5));
+        JPanel headerPanel = new JPanel(
+            new GridLayout(2, 1, 5, 5)
+        );
+
         headerPanel.add(titleLabel);
         headerPanel.add(subtitleLabel);
 
         usernameField = new JTextField(20);
         passwordField = new JPasswordField(20);
 
-        JPanel formPanel = new JPanel(new GridLayout(4, 1, 5, 5));
+        JPanel formPanel = new JPanel(
+            new GridLayout(4, 1, 5, 5)
+        );
 
         formPanel.add(new JLabel("Username"));
         formPanel.add(usernameField);
@@ -65,22 +81,52 @@ public class LoginFrame extends JFrame {
         formPanel.add(passwordField);
 
         loginButton = new JButton("Login");
-        loginButton.setFont(new Font("SansSerif", Font.BOLD, 14));
 
-        statusLabel = new JLabel(" ", SwingConstants.CENTER);
+        loginButton.setFont(
+            new Font("SansSerif", Font.BOLD, 14)
+        );
+
+        statusLabel = new JLabel(
+            " ",
+            SwingConstants.CENTER
+        );
+
         statusLabel.setForeground(Color.RED);
 
-        JPanel bottomPanel = new JPanel(new BorderLayout(8, 8));
-        bottomPanel.add(statusLabel, BorderLayout.NORTH);
-        bottomPanel.add(loginButton, BorderLayout.CENTER);
+        JPanel bottomPanel = new JPanel(
+            new BorderLayout(8, 8)
+        );
 
-        mainPanel.add(headerPanel, BorderLayout.NORTH);
-        mainPanel.add(formPanel, BorderLayout.CENTER);
-        mainPanel.add(bottomPanel, BorderLayout.SOUTH);
+        bottomPanel.add(
+            statusLabel,
+            BorderLayout.NORTH
+        );
+
+        bottomPanel.add(
+            loginButton,
+            BorderLayout.CENTER
+        );
+
+        mainPanel.add(
+            headerPanel,
+            BorderLayout.NORTH
+        );
+
+        mainPanel.add(
+            formPanel,
+            BorderLayout.CENTER
+        );
+
+        mainPanel.add(
+            bottomPanel,
+            BorderLayout.SOUTH
+        );
 
         add(mainPanel);
 
-        loginButton.addActionListener(e -> performLogin());
+        loginButton.addActionListener(
+            e -> performLogin()
+        );
 
         passwordField.addActionListener(
             e -> performLogin()
@@ -89,30 +135,50 @@ public class LoginFrame extends JFrame {
 
     private void performLogin() {
 
+        if (!loginButton.isEnabled()) {
+            return;
+        }
+
         String username = usernameField.getText().trim();
-        char[] passwordChars = passwordField.getPassword();
+
+        char[] passwordChars =
+            passwordField.getPassword();
 
         if (username.isBlank() || passwordChars.length == 0) {
+
             Arrays.fill(passwordChars, '\0');
+
+            passwordField.setText("");
+
+            statusLabel.setForeground(Color.RED);
+
             statusLabel.setText(
                 "Username dan password wajib diisi."
             );
+
             return;
         }
 
         String password = new String(passwordChars);
+
         Arrays.fill(passwordChars, '\0');
 
         loginButton.setEnabled(false);
+        usernameField.setEnabled(false);
+        passwordField.setEnabled(false);
+
         statusLabel.setForeground(Color.BLUE);
-        statusLabel.setText("Sedang memverifikasi akun...");
+
+        statusLabel.setText(
+            "Sedang memverifikasi akun..."
+        );
 
         SwingWorker<Optional<User>, Void> worker =
             new SwingWorker<>() {
 
             @Override
             protected Optional<User> doInBackground()
-                    throws Exception {
+                    throws SQLException {
 
                 return authService.login(username, password);
             }
@@ -120,22 +186,27 @@ public class LoginFrame extends JFrame {
             @Override
             protected void done() {
 
-                loginButton.setEnabled(true);
-                passwordField.setText("");
-
                 try {
                     Optional<User> result = get();
 
                     if (result.isEmpty()) {
-                        usernameField.setText("");
-                        passwordField.setText("");
-                        usernameField.requestFocusInWindow();
                         statusLabel.setForeground(Color.RED);
-                        statusLabel.setText("Username atau password salah.");
+                        statusLabel.setText(
+                            "Username atau password salah."
+                        );
+
+                        passwordField.setText("");
+                        passwordField.requestFocusInWindow();
                         return;
                     }
 
                     User user = result.get();
+
+                    statusLabel.setForeground(Color.GREEN.darker());
+
+                    statusLabel.setText(
+                        "Login berhasil."
+                    );
 
                     switch (user.getRole()) {
 
@@ -149,19 +220,17 @@ public class LoginFrame extends JFrame {
 
                         default:
                             authService.logout();
-
                             statusLabel.setForeground(Color.RED);
                             statusLabel.setText(
                                 "Role pengguna tidak dikenali."
                             );
                             return;
                     }
-
                     dispose();
 
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
-
+                    statusLabel.setForeground(Color.RED);
                     statusLabel.setText(
                         "Proses login terhenti."
                     );
@@ -172,7 +241,15 @@ public class LoginFrame extends JFrame {
                         "Terjadi kesalahan koneksi database."
                     );
 
-                    e.getCause().printStackTrace();
+                    if (e.getCause() != null) {
+                        e.getCause().printStackTrace();
+                    }
+
+                } finally {
+
+                    loginButton.setEnabled(true);
+                    usernameField.setEnabled(true);
+                    passwordField.setEnabled(true);
                 }
             }
         };
