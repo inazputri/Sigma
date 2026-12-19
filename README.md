@@ -1,1 +1,1 @@
-# Sigma : Sistem Informasi Gedung Universitas Mataram 
+# Sigma : Sistem Informasi Gedung Universitas Mataram

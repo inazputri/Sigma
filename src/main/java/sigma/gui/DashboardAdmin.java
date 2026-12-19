@@ -1,8 +1,23 @@
 
 package sigma.gui;
 
-import java.awt.*;
-import javax.swing.*;
+import java.awt.BorderLayout;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.GridLayout;
+import java.util.ArrayList;
+import java.util.List;
+
+import javax.swing.JButton;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
+import javax.swing.JTable;
+import javax.swing.JTextField;
+import javax.swing.SwingWorker;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 
@@ -11,9 +26,6 @@ import sigma.model.User;
 import sigma.service.AuthService;
 import sigma.service.GedungService;
 import sigma.util.SessionManager;
-
-import java.util.ArrayList;
-import java.util.List;
 public class DashboardAdmin extends JFrame {
 
     private final AuthService authService = new AuthService();
@@ -139,9 +151,9 @@ public class DashboardAdmin extends JFrame {
                     modelGedung.setRowCount(0);
                     for (Gedung g : daftarGedung) {
                         modelGedung.addRow(new Object[]{
-                                g.getBuildingId(),
+                                g.getIdGedung(),
                                 g.getBuildingCode(),
-                                g.getBuildingName(),
+                                g.getNamaGedung(),
                                 g.getLocation() == null ? "-" : g.getLocation(),
                                 g.isActive() ? "Aktif" : "Nonaktif"
                         });
@@ -156,7 +168,7 @@ public class DashboardAdmin extends JFrame {
 
     private void showGedungDialog(Gedung existing) {
         JTextField txtCode = new JTextField(existing == null ? "" : existing.getBuildingCode());
-        JTextField txtName = new JTextField(existing == null ? "" : existing.getBuildingName());
+        JTextField txtName = new JTextField(existing == null ? "" : existing.getNamaGedung());
         JTextField txtLoc = new JTextField(existing == null || existing.getLocation() == null ? "" : existing.getLocation());
         JTextField txtDesc = new JTextField(existing == null || existing.getDescription() == null ? "" : existing.getDescription());
 
@@ -178,7 +190,7 @@ public class DashboardAdmin extends JFrame {
                 if (existing == null) {
                     gedungService.tambahGedung(txtCode.getText(), txtName.getText(), txtDesc.getText(), txtLoc.getText());
                 } else {
-                    gedungService.ubahGedung(existing.getBuildingId(), txtCode.getText(), txtName.getText(), txtDesc.getText(), txtLoc.getText());
+                    gedungService.ubahGedung(existing.getIdGedung(), txtCode.getText(), txtName.getText(), txtDesc.getText(), txtLoc.getText());
                 }
                 return null;
             }
@@ -207,9 +219,9 @@ public class DashboardAdmin extends JFrame {
             @Override
             protected Void doInBackground() throws Exception {
                 if (g.isActive()) {
-                    gedungService.nonaktifkanGedung(g.getBuildingId());
+                    gedungService.nonaktifkanGedung(g.getIdGedung());
                 } else {
-                    gedungService.aktifkanGedung(g.getBuildingId());
+                    gedungService.aktifkanGedung(g.getIdGedung());
                 }
                 return null;
             }

@@ -3,39 +3,39 @@ package sigma.model;
 
 public class Gedung {
 
-    private final long buildingId;
+    private final long idGedung;
     private final String buildingCode;
-    private final String buildingName;
+    private final String namaGedung;
     private final String description;
     private final String location;
     private final boolean active;
 
     public Gedung(
-            long buildingId,
+            long idGedung,
             String buildingCode,
-            String buildingName,
+            String namaGedung,
             String description,
             String location,
             boolean active) {
 
-        this.buildingId = buildingId;
+        this.idGedung = idGedung;
         this.buildingCode = buildingCode;
-        this.buildingName = buildingName;
+        this.namaGedung = namaGedung;
         this.description = description;
         this.location = location;
         this.active = active;
     }
 
-    public long getBuildingId() {
-        return buildingId;
+    public long getIdGedung() {
+        return idGedung;
     }
 
     public String getBuildingCode() {
         return buildingCode;
     }
 
-    public String getBuildingName() {
-        return buildingName;
+    public String getNamaGedung() {
+        return namaGedung;
     }
 
     public String getDescription() {

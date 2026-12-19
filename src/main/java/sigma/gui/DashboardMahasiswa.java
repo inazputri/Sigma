@@ -1,14 +1,34 @@
 
 package sigma.gui;
 
-import java.awt.*;
+import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Font;
+import java.awt.GridLayout;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 
-import javax.swing.*;
+import javax.swing.BorderFactory;
+import javax.swing.DefaultListCellRenderer;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JSpinner;
+import javax.swing.JTabbedPane;
+import javax.swing.JTable;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.ListSelectionModel;
+import javax.swing.SpinnerNumberModel;
+import javax.swing.SwingWorker;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 
@@ -126,7 +146,7 @@ public class DashboardMahasiswa extends JFrame {
                                                         boolean isSelected, boolean cellHasFocus) {
                 super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
                 if (value instanceof Gedung g) {
-                    setText(g.getBuildingCode() + " - " + g.getBuildingName());
+                    setText(g.getBuildingCode() + " - " + g.getNamaGedung());
                 }
                 return this;
             }
@@ -174,9 +194,9 @@ public class DashboardMahasiswa extends JFrame {
                     cbGedung.removeAllItems();
                     for (Gedung g : daftarGedung) {
                         modelGedung.addRow(new Object[]{
-                                g.getBuildingId(),
+                                g.getIdGedung(),
                                 g.getBuildingCode(),
-                                g.getBuildingName(),
+                                g.getNamaGedung(),
                                 g.getLocation() == null ? "-" : g.getLocation(),
                                 g.isActive() ? "Aktif" : "Nonaktif"
                         });
@@ -199,7 +219,7 @@ public class DashboardMahasiswa extends JFrame {
         Gedung g = daftarGedung.get(row);
         txtDetailGedung.setText(
                 "Kode      : " + g.getBuildingCode() + "\n"
-                + "Nama      : " + g.getBuildingName() + "\n"
+                + "Nama      : " + g.getNamaGedung() + "\n"
                 + "Lokasi    : " + (g.getLocation() == null ? "-" : g.getLocation()) + "\n"
                 + "Deskripsi : " + (g.getDescription() == null ? "-" : g.getDescription())
         );
@@ -237,7 +257,7 @@ public class DashboardMahasiswa extends JFrame {
             protected void done() {
                 modelJadwal.addRow(new Object[]{
                         modelJadwal.getRowCount() + 1,
-                        gedung.getBuildingName(),
+                        gedung.getNamaGedung(),
                         mulai.format(DT_FORMAT),
                         selesai.format(DT_FORMAT),
                         keperluan + " (" + peserta + " org)",
