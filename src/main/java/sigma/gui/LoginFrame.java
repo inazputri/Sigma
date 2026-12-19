@@ -17,6 +17,10 @@ public class LoginFrame extends JFrame {
     private final JPasswordField passwordField;
     private final JButton loginButton;
     private final JLabel statusLabel;
+    private final JLabel usernameAdmin;
+    private final JLabel passwordAdmin;
+    private final JLabel usernameMahasiswa;
+    private final JLabel passwordMahasiswa;
 
     public LoginFrame() {
         authService = new AuthService();
@@ -41,6 +45,11 @@ public class LoginFrame extends JFrame {
             SwingConstants.CENTER
         );
 
+        usernameAdmin = new JLabel("admin");
+        passwordAdmin = new JLabel("admin123");
+        usernameMahasiswa = new JLabel("mahasiswa");
+        passwordMahasiswa = new JLabel("mahasiswa123");
+        
         JPanel headerPanel = new JPanel(new GridLayout(2, 1, 5, 5));
         headerPanel.add(titleLabel);
         headerPanel.add(subtitleLabel);
