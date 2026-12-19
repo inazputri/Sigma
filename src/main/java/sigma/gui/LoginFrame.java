@@ -99,7 +99,7 @@ public class LoginFrame extends JFrame {
         passwordMahasiswa = new JLabel("mahasiswa123");
 
         Font infoFont = new Font("SansSerif", Font.PLAIN, 12);
-        for (JLabel lbl : new JLabel[]{usernameAdmin, passwordAdmin, usernameMahasiswa, passwordMahasiswa}) {
+        for (JLabel lbl : new JLabel[] { usernameAdmin, passwordAdmin, usernameMahasiswa, passwordMahasiswa }) {
             lbl.setFont(infoFont);
             lbl.setForeground(TEXT_MUTED);
         }
@@ -215,6 +215,7 @@ public class LoginFrame extends JFrame {
             }
         }.execute();
     }
+
     private static class BackgroundPanel extends JPanel {
         private final Image image;
 
@@ -241,11 +242,11 @@ public class LoginFrame extends JFrame {
                     g2.drawImage(image, x, y, drawW, drawH, this);
                 }
 
-                // Overlay tipis agar kartu putih tetap kontras
                 g2.setColor(new Color(15, 23, 42, 45));
                 g2.fillRect(0, 0, getWidth(), getHeight());
             } else {
-                g2.setPaint(new GradientPaint(0, 0, new Color(79, 70, 229), getWidth(), getHeight(), new Color(129, 140, 248)));
+                g2.setPaint(new GradientPaint(0, 0, new Color(79, 70, 229), getWidth(), getHeight(),
+                        new Color(129, 140, 248)));
                 g2.fillRect(0, 0, getWidth(), getHeight());
             }
             g2.dispose();
@@ -421,7 +422,6 @@ public class LoginFrame extends JFrame {
 
             g2.drawArc(x + 1, y + 3, 18, 12, 0, 180);
             g2.drawArc(x + 1, y + 3, 18, 12, 180, 180);
-            // Pupil mata
             g2.fillOval(x + 7, y + 6, 6, 6);
 
             if (!passwordVisible) {
