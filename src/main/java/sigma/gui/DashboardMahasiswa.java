@@ -6,6 +6,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
 import java.util.regex.Pattern;
 
 import javax.swing.*;
@@ -18,9 +19,11 @@ import javax.swing.table.TableModel;
 import javax.swing.table.TableRowSorter;
 
 import sigma.model.Gedung;
+import sigma.model.Reservasi;
 import sigma.model.User;
 import sigma.service.AuthService;
 import sigma.service.GedungService;
+import sigma.service.ReservationService;
 import sigma.util.SessionManager;
 
 public class DashboardMahasiswa extends JFrame {
@@ -41,6 +44,7 @@ public class DashboardMahasiswa extends JFrame {
 
     private final AuthService authService = new AuthService();
     private final GedungService gedungService = new GedungService();
+    private final ReservationService reservationService = new ReservationService();
 
     private final CardLayout cardLayout = new CardLayout();
     private final JPanel contentCards = new JPanel(cardLayout);
@@ -111,7 +115,49 @@ public class DashboardMahasiswa extends JFrame {
         setContentPane(root);
 
         loadGedungAsync();
-        loadJadwalDummy();
+    }
+    //Tamban untuk bagian service
+    private long currentUserId() {
+        return SessionManager.getCurrentUser().getUserId();
+    }
+
+    private List<Reservasi> fetchReservasiSaya() throws Exception {
+        return reservationService.getByUser(currentUserId());
+    }
+
+    private void submitReservasi(Gedung gedung, String keperluan, int peserta,
+            LocalDateTime mulai, LocalDateTime selesai) throws Exception {
+        Reservasi baru = new Reservasi(currentUserId(), gedung.getIdGedung(),
+                keperluan, peserta, mulai, selesai);
+        reservationService.ajukan(baru);
+    }
+
+    private void cancelReservasi(long reservationId, String alasan) throws Exception {
+        reservationService.batalkan(reservationId, currentUserId(), alasan);
+    }
+
+    private Object[] toRow(Reservasi r) {
+        return new Object[] {
+                r.getReservationId(),
+                namaGedung(r.getBuildingId()),
+                r.getStartTime().format(DT_FORMAT),
+                r.getEndTime().format(DT_FORMAT),
+                r.getPurpose(),
+                r.getStatus().name()
+        };
+    }
+
+    private String namaGedung(long buildingId) {
+        for (Gedung g : daftarGedung) {
+            if (g.getIdGedung() == buildingId)
+                return g.getNamaGedung();
+        }
+        return "Gedung #" + buildingId;
+    }
+
+    private String pesanError(Exception ex) {
+        Throwable t = (ex instanceof ExecutionException && ex.getCause() != null) ? ex.getCause() : ex;
+        return t.getMessage() == null ? t.toString() : t.getMessage();
     }
 
     private JPanel buildSidebar(User user) {
@@ -183,6 +229,9 @@ public class DashboardMahasiswa extends JFrame {
             cardLayout.show(contentCards, cardName);
             if ("GEDUNG".equals(cardName) || "OVERVIEW".equals(cardName) || "RESERVASI".equals(cardName)) {
                 loadGedungAsync();
+            }
+            if ("OVERVIEW".equals(cardName) || "JADWAL".equals(cardName)) {
+                loadJadwalAsync();
             }
         });
         return btn;
@@ -473,9 +522,34 @@ public class DashboardMahasiswa extends JFrame {
                         cbGedung.addItem(g);
                     }
                     kpiGedungAktif.setText(String.valueOf(daftarGedung.size()));
+                    loadJadwalAsync();
                 } catch (Exception ex) {
                     JOptionPane.showMessageDialog(DashboardMahasiswa.this,
-                            "Gagal memuat gedung: " + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+                            "Gagal memuat gedung: " + pesanError(ex), "Error", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }.execute();
+    }
+
+    private void loadJadwalAsync() {
+        new SwingWorker<List<Reservasi>, Void>() {
+            @Override
+            protected List<Reservasi> doInBackground() throws Exception {
+                return fetchReservasiSaya();
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    List<Reservasi> data = get();
+                    modelJadwal.setRowCount(0);
+                    for (Reservasi r : data) {
+                        modelJadwal.addRow(toRow(r));
+                    }
+                    updateReservasiKpi();
+                } catch (Exception ex) {
+                    JOptionPane.showMessageDialog(DashboardMahasiswa.this,
+                            "Gagal memuat reservasi: " + pesanError(ex), "Error", JOptionPane.ERROR_MESSAGE);
                 }
             }
         }.execute();
@@ -522,23 +596,24 @@ public class DashboardMahasiswa extends JFrame {
         int peserta = (int) spnPeserta.getValue();
         new SwingWorker<Void, Void>() {
             @Override
-            protected Void doInBackground() {
+            protected Void doInBackground() throws Exception {
+                submitReservasi(gedung, keperluan, peserta, mulai, selesai);
                 return null;
             }
 
+            //Mengatasi jadwal yang bentrok
             @Override
             protected void done() {
-                modelJadwal.addRow(new Object[] {
-                        modelJadwal.getRowCount() + 1,
-                        gedung.getNamaGedung(),
-                        mulai.format(DT_FORMAT),
-                        selesai.format(DT_FORMAT),
-                        keperluan + " (" + peserta + " org)",
-                        "PENDING"
-                });
-                txtKeperluan.setText("");
-                updateReservasiKpi();
-                JOptionPane.showMessageDialog(DashboardMahasiswa.this, "Pengajuan reservasi berhasil dikirim.");
+                try {
+                    get();
+                    txtKeperluan.setText("");
+                    loadJadwalAsync();
+                    JOptionPane.showMessageDialog(DashboardMahasiswa.this,
+                            "Pengajuan reservasi berhasil dikirim.");
+                } catch (Exception ex) {
+                    JOptionPane.showMessageDialog(DashboardMahasiswa.this,
+                            pesanError(ex), "Pengajuan Ditolak", JOptionPane.WARNING_MESSAGE);
+                }
             }
         }.execute();
     }
@@ -554,24 +629,36 @@ public class DashboardMahasiswa extends JFrame {
             JOptionPane.showMessageDialog(this, "Hanya status PENDING yang dapat dibatalkan.");
             return;
         }
+        long id = ((Number) modelJadwal.getValueAt(row, 0)).longValue();
+
+        String input = JOptionPane.showInputDialog(this,
+                "Alasan pembatalan:", "Batalkan Reservasi", JOptionPane.QUESTION_MESSAGE);
+        if (input == null)
+            return; 
+        if (input.isBlank()) {
+            JOptionPane.showMessageDialog(this, "Alasan pembatalan wajib diisi.");
+            return;
+        }
+        final String alasan = input.trim();
+
         new SwingWorker<Void, Void>() {
             @Override
-            protected Void doInBackground() {
+            protected Void doInBackground() throws Exception {
+                cancelReservasi(id, alasan);
                 return null;
             }
 
             @Override
             protected void done() {
-                modelJadwal.setValueAt("CANCELLED", row, 5);
-                updateReservasiKpi();
+                try {
+                    get();
+                    loadJadwalAsync();
+                } catch (Exception ex) {
+                    JOptionPane.showMessageDialog(DashboardMahasiswa.this,
+                            pesanError(ex), "Gagal Membatalkan", JOptionPane.WARNING_MESSAGE);
+                }
             }
         }.execute();
-    }
-
-    private void loadJadwalDummy() {
-        modelJadwal.addRow(new Object[] { 1, "Auditorium Unram", "2026-12-20 08:00", "2026-12-20 13:00",
-                "Seminar HIMATIKA", "APPROVED" });
-        updateReservasiKpi();
     }
 
     private void updateReservasiKpi() {

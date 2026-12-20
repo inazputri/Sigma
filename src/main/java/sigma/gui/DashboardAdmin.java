@@ -1,8 +1,13 @@
 package sigma.gui;
 
 import java.awt.*;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutionException;
 import java.util.regex.Pattern;
 
 import javax.swing.*;
@@ -15,12 +20,17 @@ import javax.swing.table.TableModel;
 import javax.swing.table.TableRowSorter;
 
 import sigma.model.Gedung;
+import sigma.model.Reservasi;
 import sigma.model.User;
+import sigma.service.ApprovalService;
 import sigma.service.AuthService;
 import sigma.service.GedungService;
+import sigma.service.ReservationService;
 import sigma.util.SessionManager;
 
 public class DashboardAdmin extends JFrame {
+
+    private static final DateTimeFormatter DT_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
 
     private static final Color SIDEBAR_BG = new Color(30, 27, 75);
     private static final Color SIDEBAR_CARD = new Color(49, 46, 129);
@@ -36,6 +46,8 @@ public class DashboardAdmin extends JFrame {
 
     private final AuthService authService = new AuthService();
     private final GedungService gedungService = new GedungService();
+    private final ReservationService reservationService = new ReservationService();
+    private final ApprovalService approvalService = new ApprovalService();
 
     private final CardLayout cardLayout = new CardLayout();
     private final JPanel contentCards = new JPanel(cardLayout);
@@ -67,6 +79,10 @@ public class DashboardAdmin extends JFrame {
     private final JTable tblVerifikasi = new JTable(modelVerifikasi);
     private final JTable tblOverview = new JTable(modelVerifikasi);
     private List<Gedung> daftarGedung = new ArrayList<>();
+
+    //
+    private record DataVerifikasi(Map<Long, String> namaGedung, List<Reservasi> reservasi) {
+    }
 
     public DashboardAdmin() {
         if (!SessionManager.hasRole("ADMIN")) {
@@ -101,7 +117,57 @@ public class DashboardAdmin extends JFrame {
         setContentPane(root);
 
         loadGedungAsync();
-        loadVerifikasiDummy();
+        loadVerifikasiAsync();
+    }
+
+    // Penambahan untuk pemanggilan persetujuan dan penolakan reservasi
+    private long currentAdminId() {
+        return SessionManager.getCurrentUser().getUserId();
+    }
+
+    private List<Reservasi> fetchPending() throws Exception {
+        return approvalService.getPending();
+    }
+
+    private List<Reservasi> fetchJadwal(long buildingId) throws Exception {
+        return reservationService.getJadwalGedung(buildingId);
+    }
+
+    private void approveReservasi(long reservationId, String catatan) throws Exception {
+        approvalService.setujui(reservationId, currentAdminId(), catatan);
+    }
+
+    private void rejectReservasi(long reservationId, String alasan) throws Exception {
+        approvalService.tolak(reservationId, currentAdminId(), alasan);
+    }
+
+    private String namaPemohon(long userId) {
+        return "User #" + userId;
+    }
+
+    // =====================================================================
+    private String pesanError(Exception ex) {
+        Throwable t = (ex instanceof ExecutionException && ex.getCause() != null) ? ex.getCause() : ex;
+        return t.getMessage() == null ? t.toString() : t.getMessage();
+    }
+
+    private Object[] toRow(Reservasi r, Map<Long, String> namaGedung) {
+        String catatan = "-";
+        if (r.getStatus() == Reservasi.Status.REJECTED && r.getRejectionReason() != null) {
+            catatan = r.getRejectionReason();
+        } else if (r.getStatus() == Reservasi.Status.CANCELLED && r.getCancellationReason() != null) {
+            catatan = r.getCancellationReason();
+        }
+        return new Object[] {
+                r.getReservationId(),
+                namaPemohon(r.getUserId()),
+                namaGedung.getOrDefault(r.getBuildingId(), "Gedung #" + r.getBuildingId()),
+                r.getStartTime().format(DT_FORMAT),
+                r.getEndTime().format(DT_FORMAT),
+                r.getPurpose(),
+                r.getStatus().name(),
+                catatan
+        };
     }
 
     private JPanel buildSidebar(User user) {
@@ -172,6 +238,9 @@ public class DashboardAdmin extends JFrame {
             if ("GEDUNG".equals(cardName) || "OVERVIEW".equals(cardName)) {
                 loadGedungAsync();
             }
+            if ("OVERVIEW".equals(cardName) || "VERIFIKASI".equals(cardName)) {
+                loadVerifikasiAsync();
+            }
         });
         return btn;
     }
@@ -187,7 +256,10 @@ public class DashboardAdmin extends JFrame {
         lblPageTitle.setForeground(TEXT_DARK);
 
         PillButton btnSync = new PillButton("Refresh Data", PRIMARY, PRIMARY_HOVER);
-        btnSync.addActionListener(e -> loadGedungAsync());
+        btnSync.addActionListener(e -> {
+            loadGedungAsync();
+            loadVerifikasiAsync();
+        });
 
         topBar.add(lblPageTitle, BorderLayout.WEST);
         topBar.add(btnSync, BorderLayout.EAST);
@@ -392,7 +464,48 @@ public class DashboardAdmin extends JFrame {
                     kpiGedungAktif.setText(String.valueOf(aktif));
                 } catch (Exception ex) {
                     JOptionPane.showMessageDialog(DashboardAdmin.this,
-                            "Gagal memuat gedung: " + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+                            "Gagal memuat gedung: " + pesanError(ex), "Error", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }.execute();
+    }
+
+    // Memuat data reservasi untuk admin secara asynchronous
+    private void loadVerifikasiAsync() {
+        new SwingWorker<DataVerifikasi, Void>() {
+            @Override
+            protected DataVerifikasi doInBackground() throws Exception {
+                Map<Long, String> nama = new HashMap<>();
+                Map<Long, Reservasi> gabung = new LinkedHashMap<>();
+
+                for (Reservasi r : fetchPending()) {
+                    gabung.put(r.getReservationId(), r);
+                }
+                for (Gedung g : gedungService.getAllGedung()) {
+                    long idGedung = g.getIdGedung();
+                    nama.put(idGedung, g.getNamaGedung());
+                    for (Reservasi r : fetchJadwal(idGedung)) {
+                        gabung.putIfAbsent(r.getReservationId(), r);
+                    }
+                }
+
+                List<Reservasi> daftar = new ArrayList<>(gabung.values());
+                daftar.sort((a, b) -> Long.compare(b.getReservationId(), a.getReservationId()));
+                return new DataVerifikasi(nama, daftar);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    DataVerifikasi data = get();
+                    modelVerifikasi.setRowCount(0);
+                    for (Reservasi r : data.reservasi()) {
+                        modelVerifikasi.addRow(toRow(r, data.namaGedung()));
+                    }
+                    updateReservasiKpi();
+                } catch (Exception ex) {
+                    JOptionPane.showMessageDialog(DashboardAdmin.this,
+                            "Gagal memuat reservasi: " + pesanError(ex), "Error", JOptionPane.ERROR_MESSAGE);
                 }
             }
         }.execute();
@@ -441,8 +554,7 @@ public class DashboardAdmin extends JFrame {
                     get();
                     loadGedungAsync();
                 } catch (Exception ex) {
-                    Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
-                    JOptionPane.showMessageDialog(DashboardAdmin.this, cause.getMessage(), "Error",
+                    JOptionPane.showMessageDialog(DashboardAdmin.this, pesanError(ex), "Error",
                             JOptionPane.ERROR_MESSAGE);
                 }
             }
@@ -475,7 +587,7 @@ public class DashboardAdmin extends JFrame {
                     get();
                     loadGedungAsync();
                 } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(DashboardAdmin.this, ex.getMessage(), "Error",
+                    JOptionPane.showMessageDialog(DashboardAdmin.this, pesanError(ex), "Error",
                             JOptionPane.ERROR_MESSAGE);
                 }
             }
@@ -489,31 +601,48 @@ public class DashboardAdmin extends JFrame {
             return;
         }
         int row = tblVerifikasi.convertRowIndexToModel(viewRow);
-        String catatan = JOptionPane.showInputDialog(this, approve ? "Catatan (opsional):" : "Alasan penolakan:");
-        if (catatan == null)
+        if (!"PENDING".equals(modelVerifikasi.getValueAt(row, 6))) {
+            JOptionPane.showMessageDialog(this, "Hanya pengajuan berstatus PENDING yang dapat diverifikasi.");
             return;
+        }
+        long id = ((Number) modelVerifikasi.getValueAt(row, 0)).longValue();
+
+        String input = JOptionPane.showInputDialog(this,
+                approve ? "Catatan (opsional):" : "Alasan penolakan:");
+        if (input == null)
+            return; // dibatalkan oleh admin
+        final String catatan = input.trim();
+        if (!approve && catatan.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Alasan penolakan wajib diisi.");
+            return;
+        }
 
         new SwingWorker<Void, Void>() {
             @Override
-            protected Void doInBackground() {
+            protected Void doInBackground() throws Exception {
+                if (approve) {
+                    approveReservasi(id, catatan);
+                } else {
+                    rejectReservasi(id, catatan);
+                }
                 return null;
             }
 
             @Override
             protected void done() {
-                modelVerifikasi.setValueAt(approve ? "APPROVED" : "REJECTED", row, 6);
-                modelVerifikasi.setValueAt(catatan.isBlank() ? "-" : catatan, row, 7);
-                updateReservasiKpi();
+                try {
+                    get();
+                    loadVerifikasiAsync();
+                    JOptionPane.showMessageDialog(DashboardAdmin.this,
+                            approve ? "Reservasi disetujui." : "Reservasi ditolak.");
+                } catch (Exception ex) {
+                    // Pesan dari service, misalnya bentrok dengan reservasi lain yang sudah disetujui.
+                    JOptionPane.showMessageDialog(DashboardAdmin.this,
+                            pesanError(ex), "Verifikasi Gagal", JOptionPane.WARNING_MESSAGE);
+                    loadVerifikasiAsync();
+                }
             }
         }.execute();
-    }
-
-    private void loadVerifikasiDummy() {
-        modelVerifikasi.addRow(new Object[] { 1, "Baiq Aulia", "Auditorium Unram", "2026-12-20 08:00",
-                "2026-12-20 13:00", "Seminar HIMATIKA", "PENDING", "-" });
-        modelVerifikasi.addRow(new Object[] { 2, "M. Rizki", "Ruang Sidang FT", "2026-12-22 13:00", "2026-12-22 16:00",
-                "Workshop Gemastik", "APPROVED", "Koordinasi H-1" });
-        updateReservasiKpi();
     }
 
     private void updateReservasiKpi() {
@@ -647,7 +776,7 @@ public class DashboardAdmin extends JFrame {
                         lbl.setBackground(new Color(254, 243, 199));
                         lbl.setForeground(new Color(180, 83, 9));
                     }
-                    case "Nonaktif", "REJECTED" -> {
+                    case "Nonaktif", "REJECTED", "CANCELLED" -> {
                         lbl.setBackground(new Color(254, 226, 226));
                         lbl.setForeground(new Color(185, 28, 28));
                     }
