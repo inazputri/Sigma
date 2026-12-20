@@ -35,6 +35,9 @@ public class ReservationStatusHistory {
         return reservationId;
     }
 
+    public void setReservationId (long reservationId) {
+        this.reservationId = reservationId;
+    }
 
     public long getChangedBy () {
         return changedBy;
@@ -51,7 +54,6 @@ public class ReservationStatusHistory {
     public void setOldStatus (Status oldStatus) {
         this.oldStatus = oldStatus;
     }
-
 
     public Status getNewStatus () {
         return newStatus;

@@ -70,7 +70,7 @@ public class Reservasi {
         return userId;
     }
 
-    public void setUseId (long userId) {
+    public void setUserId (long userId) {
         this.userId = userId;
     }
 
@@ -82,11 +82,11 @@ public class Reservasi {
         this.buildingId = buildingId;
     }
 
-    public long getVerifiedBy () {
+    public Long getVerifiedBy () {
         return verifiedBy;
     }
 
-    public void setVerifiedBy (long verifiedBy) {
+    public void setVerifiedBy (Long verifiedBy) {
         this.verifiedBy = verifiedBy;
     }
 
@@ -172,7 +172,7 @@ public class Reservasi {
 
     @Override 
     public String toString () {
-        return "Reservsi {id=" + reservationId + ", userId=" + userId + ", buildingId=" + buildingId + ", start=" + startTime + ", end=" + endTime + ", status=" + status + "}";
+        return "Reservasi {id=" + reservationId + ", userId=" + userId + ", buildingId=" + buildingId + ", start=" + startTime + ", end=" + endTime + ", status=" + status + "}";
     }
 
 }
