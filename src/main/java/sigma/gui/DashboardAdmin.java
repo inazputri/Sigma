@@ -1,10 +1,18 @@
-
 package sigma.gui;
 
 import java.awt.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.TableModel;
+import javax.swing.table.TableRowSorter;
 
 import sigma.model.Gedung;
 import sigma.model.User;
@@ -12,28 +20,55 @@ import sigma.service.AuthService;
 import sigma.service.GedungService;
 import sigma.util.SessionManager;
 
-import java.util.ArrayList;
-import java.util.List;
 public class DashboardAdmin extends JFrame {
+
+    private static final Color SIDEBAR_BG = new Color(30, 27, 75);
+    private static final Color SIDEBAR_CARD = new Color(49, 46, 129);
+    private static final Color PRIMARY = new Color(79, 70, 229);
+    private static final Color PRIMARY_HOVER = new Color(67, 56, 202);
+    private static final Color BG_PAGE = new Color(244, 245, 250);
+    private static final Color BORDER_GRAY = new Color(226, 232, 240);
+    private static final Color TEXT_DARK = new Color(24, 24, 27);
+    private static final Color TEXT_MUTED = new Color(113, 113, 122);
+    private static final Color SUCCESS = new Color(22, 163, 74);
+    private static final Color WARNING = new Color(217, 119, 6);
+    private static final Color DANGER = new Color(220, 38, 38);
 
     private final AuthService authService = new AuthService();
     private final GedungService gedungService = new GedungService();
 
+    private final CardLayout cardLayout = new CardLayout();
+    private final JPanel contentCards = new JPanel(cardLayout);
+    private final JLabel lblPageTitle = new JLabel("Overview");
+
+    private final JLabel kpiTotalGedung = new JLabel("0");
+    private final JLabel kpiGedungAktif = new JLabel("0");
+    private final JLabel kpiPending = new JLabel("0");
+    private final JLabel kpiApproved = new JLabel("0");
+
     private final DefaultTableModel modelGedung = new DefaultTableModel(
-            new String[]{"ID", "Kode", "Nama Gedung", "Lokasi", "Status"}, 0) {
-        @Override public boolean isCellEditable(int r, int c) { return false; }
+            new String[] { "ID", "Kode", "Nama Gedung", "Lokasi", "Status" }, 0) {
+        @Override
+        public boolean isCellEditable(int r, int c) {
+            return false;
+        }
     };
     private final DefaultTableModel modelVerifikasi = new DefaultTableModel(
-            new String[]{"ID", "Pemohon", "Gedung", "Waktu Mulai", "Waktu Selesai", "Keperluan", "Status", "Catatan"}, 0) {
-        @Override public boolean isCellEditable(int r, int c) { return false; }
+            new String[] { "ID", "Pemohon", "Gedung", "Waktu Mulai", "Waktu Selesai", "Keperluan", "Status",
+                    "Catatan" },
+            0) {
+        @Override
+        public boolean isCellEditable(int r, int c) {
+            return false;
+        }
     };
 
     private final JTable tblGedung = new JTable(modelGedung);
     private final JTable tblVerifikasi = new JTable(modelVerifikasi);
+    private final JTable tblOverview = new JTable(modelVerifikasi);
     private List<Gedung> daftarGedung = new ArrayList<>();
 
     public DashboardAdmin() {
-
         if (!SessionManager.hasRole("ADMIN")) {
             throw new IllegalStateException("Akses hanya untuk Admin.");
         }
@@ -41,88 +76,292 @@ public class DashboardAdmin extends JFrame {
         User user = SessionManager.getCurrentUser();
 
         setTitle("SIGMA - Dashboard Admin");
-        setSize(920, 580);
+        setSize(1120, 680);
+        setExtendedState(JFrame.MAXIMIZED_BOTH);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
 
-        JPanel mainPanel = new JPanel(new BorderLayout(10, 10));
-        mainPanel.setBorder(new EmptyBorder(15, 20, 15, 20));
+        JPanel root = new JPanel(new BorderLayout());
+        root.setBackground(BG_PAGE);
 
-        JLabel title = new JLabel("Dashboard Administrator");
-        title.setFont(new Font("SansSerif", Font.BOLD, 22));
-        JLabel welcome = new JLabel("Selamat datang, " + user.getFullName() + " (Admin)");
+        root.add(buildSidebar(user), BorderLayout.WEST);
 
-        JPanel headerLeft = new JPanel(new GridLayout(2, 1));
-        headerLeft.add(title);
-        headerLeft.add(welcome);
+        JPanel mainArea = new JPanel(new BorderLayout());
+        mainArea.setBackground(BG_PAGE);
+        mainArea.add(buildTopBar(), BorderLayout.NORTH);
 
-        JButton logoutButton = new JButton("Logout");
-        logoutButton.addActionListener(e -> logout());
+        contentCards.setOpaque(false);
+        contentCards.setBorder(new EmptyBorder(20, 24, 20, 24));
+        contentCards.add(buildOverviewPage(), "OVERVIEW");
+        contentCards.add(buildGedungPage(), "GEDUNG");
+        contentCards.add(buildVerifikasiPage(), "VERIFIKASI");
 
-        JPanel header = new JPanel(new BorderLayout());
-        header.add(headerLeft, BorderLayout.WEST);
-        header.add(logoutButton, BorderLayout.EAST);
-
-        JTabbedPane tabs = new JTabbedPane();
-        tabs.addTab("Kelola Gedung", buildGedungTab());
-        tabs.addTab("Verifikasi & Jadwal Reservasi", buildVerifikasiTab());
-
-        mainPanel.add(header, BorderLayout.NORTH);
-        mainPanel.add(tabs, BorderLayout.CENTER);
-        add(mainPanel);
+        mainArea.add(contentCards, BorderLayout.CENTER);
+        root.add(mainArea, BorderLayout.CENTER);
+        setContentPane(root);
 
         loadGedungAsync();
         loadVerifikasiDummy();
     }
 
-    private JPanel buildGedungTab() {
-        JPanel panel = new JPanel(new BorderLayout(10, 10));
-        panel.setBorder(new EmptyBorder(10, 10, 10, 10));
+    private JPanel buildSidebar(User user) {
+        JPanel sidebar = new JPanel();
+        sidebar.setPreferredSize(new Dimension(255, 0));
+        sidebar.setBackground(SIDEBAR_BG);
+        sidebar.setLayout(new BoxLayout(sidebar, BoxLayout.Y_AXIS));
+        sidebar.setBorder(new EmptyBorder(26, 18, 22, 18));
 
-        JButton btnTambah = new JButton("Tambah Gedung");
-        JButton btnUbah = new JButton("Ubah Gedung");
-        JButton btnToggle = new JButton("Aktif / Nonaktifkan");
-        JButton btnRefresh = new JButton("Refresh");
+        JLabel logo = new JLabel("SIGMA");
+        logo.setFont(new Font("SansSerif", Font.BOLD, 24));
+        logo.setForeground(Color.WHITE);
+        logo.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JLabel subLogo = new JLabel("Universitas Mataram");
+        subLogo.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        subLogo.setForeground(new Color(165, 180, 252));
+        subLogo.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        RoundedPanel profileCard = new RoundedPanel(18, SIDEBAR_CARD);
+        profileCard.setLayout(new BoxLayout(profileCard, BoxLayout.Y_AXIS));
+        profileCard.setBorder(new EmptyBorder(12, 14, 12, 14));
+        profileCard.setMaximumSize(new Dimension(Integer.MAX_VALUE, 68));
+        profileCard.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        JLabel lblName = new JLabel(user.getFullName());
+        lblName.setFont(new Font("SansSerif", Font.BOLD, 13));
+        lblName.setForeground(Color.WHITE);
+        JLabel lblRole = new JLabel("Administrator");
+        lblRole.setFont(new Font("SansSerif", Font.PLAIN, 11));
+        lblRole.setForeground(new Color(199, 210, 254));
+        profileCard.add(lblName);
+        profileCard.add(Box.createVerticalStrut(3));
+        profileCard.add(lblRole);
+
+        sidebar.add(logo);
+        sidebar.add(Box.createVerticalStrut(2));
+        sidebar.add(subLogo);
+        sidebar.add(Box.createVerticalStrut(20));
+        sidebar.add(profileCard);
+        sidebar.add(Box.createVerticalStrut(24));
+
+        sidebar.add(createNavButton("Overview", "OVERVIEW"));
+        sidebar.add(Box.createVerticalStrut(8));
+        sidebar.add(createNavButton("Kelola Gedung", "GEDUNG"));
+        sidebar.add(Box.createVerticalStrut(8));
+        sidebar.add(createNavButton("Verifikasi & Jadwal", "VERIFIKASI"));
+        sidebar.add(Box.createVerticalGlue());
+
+        PillButton logoutBtn = new PillButton("Logout", DANGER, new Color(185, 28, 28));
+        logoutBtn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
+        logoutBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
+        logoutBtn.addActionListener(e -> logout());
+        sidebar.add(logoutBtn);
+
+        return sidebar;
+    }
+
+    private JButton createNavButton(String title, String cardName) {
+        PillButton btn = new PillButton(title, SIDEBAR_BG, SIDEBAR_CARD);
+        btn.setHorizontalAlignment(SwingConstants.LEFT);
+        btn.setBorder(new EmptyBorder(10, 16, 10, 16));
+        btn.setMaximumSize(new Dimension(Integer.MAX_VALUE, 42));
+        btn.setAlignmentX(Component.LEFT_ALIGNMENT);
+        btn.addActionListener(e -> {
+            lblPageTitle.setText(title);
+            cardLayout.show(contentCards, cardName);
+            if ("GEDUNG".equals(cardName) || "OVERVIEW".equals(cardName)) {
+                loadGedungAsync();
+            }
+        });
+        return btn;
+    }
+
+    private JPanel buildTopBar() {
+        JPanel topBar = new JPanel(new BorderLayout());
+        topBar.setBackground(Color.WHITE);
+        topBar.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 0, 1, 0, BORDER_GRAY),
+                new EmptyBorder(16, 24, 16, 24)));
+
+        lblPageTitle.setFont(new Font("SansSerif", Font.BOLD, 22));
+        lblPageTitle.setForeground(TEXT_DARK);
+
+        PillButton btnSync = new PillButton("Refresh Data", PRIMARY, PRIMARY_HOVER);
+        btnSync.addActionListener(e -> loadGedungAsync());
+
+        topBar.add(lblPageTitle, BorderLayout.WEST);
+        topBar.add(btnSync, BorderLayout.EAST);
+        return topBar;
+    }
+
+    private JPanel buildOverviewPage() {
+        JPanel page = new JPanel(new BorderLayout(0, 20));
+        page.setOpaque(false);
+
+        JPanel kpiGrid = new JPanel(new GridLayout(1, 4, 16, 0));
+        kpiGrid.setOpaque(false);
+        kpiGrid.add(createKpiCard("Total Gedung", kpiTotalGedung, PRIMARY));
+        kpiGrid.add(createKpiCard("Gedung Aktif", kpiGedungAktif, SUCCESS));
+        kpiGrid.add(createKpiCard("Menunggu Verifikasi", kpiPending, WARNING));
+        kpiGrid.add(createKpiCard("Reservasi Disetujui", kpiApproved, new Color(14, 165, 233)));
+
+        RoundedPanel tableCard = new RoundedPanel(24, Color.WHITE);
+        tableCard.setLayout(new BorderLayout(0, 12));
+        tableCard.setBorder(new EmptyBorder(20, 22, 20, 22));
+
+        JLabel title = new JLabel("Aktivitas Pengajuan Reservasi Terbaru");
+        title.setFont(new Font("SansSerif", Font.BOLD, 16));
+        title.setForeground(TEXT_DARK);
+
+        styleTable(tblOverview, 6);
+        JScrollPane scroll = new JScrollPane(tblOverview);
+        scroll.setBorder(BorderFactory.createLineBorder(BORDER_GRAY));
+
+        tableCard.add(title, BorderLayout.NORTH);
+        tableCard.add(scroll, BorderLayout.CENTER);
+
+        page.add(kpiGrid, BorderLayout.NORTH);
+        page.add(tableCard, BorderLayout.CENTER);
+        return page;
+    }
+
+    private JPanel createKpiCard(String title, JLabel valueLabel, Color accent) {
+        RoundedPanel card = new RoundedPanel(20, Color.WHITE);
+        card.setLayout(new BorderLayout(0, 8));
+        card.setBorder(new EmptyBorder(18, 20, 18, 20));
+
+        JPanel bar = new JPanel();
+        bar.setPreferredSize(new Dimension(36, 4));
+        bar.setBackground(accent);
+
+        JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        top.setOpaque(false);
+        top.add(bar);
+
+        JLabel lblTitle = new JLabel(title);
+        lblTitle.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        lblTitle.setForeground(TEXT_MUTED);
+
+        valueLabel.setFont(new Font("SansSerif", Font.BOLD, 28));
+        valueLabel.setForeground(TEXT_DARK);
+
+        JPanel textPanel = new JPanel(new GridLayout(2, 1, 0, 4));
+        textPanel.setOpaque(false);
+        textPanel.add(lblTitle);
+        textPanel.add(valueLabel);
+
+        card.add(top, BorderLayout.NORTH);
+        card.add(textPanel, BorderLayout.CENTER);
+        return card;
+    }
+
+    private JPanel buildGedungPage() {
+        RoundedPanel card = new RoundedPanel(24, Color.WHITE);
+        card.setLayout(new BorderLayout(0, 14));
+        card.setBorder(new EmptyBorder(20, 22, 20, 22));
+
+        JPanel header = new JPanel(new BorderLayout(10, 0));
+        header.setOpaque(false);
+
+        JLabel heading = new JLabel("Daftar Gedung Universitas Mataram");
+        heading.setFont(new Font("SansSerif", Font.BOLD, 16));
+        heading.setForeground(TEXT_DARK);
+
+        JTextField txtSearch = new JTextField(18);
+        txtSearch.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        txtSearch.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_GRAY, 1),
+                new EmptyBorder(6, 10, 6, 10)));
+        JPanel searchPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        searchPanel.setOpaque(false);
+        searchPanel.add(new JLabel("Cari:"));
+        searchPanel.add(txtSearch);
+
+        header.add(heading, BorderLayout.WEST);
+        header.add(searchPanel, BorderLayout.EAST);
+
+        styleTable(tblGedung, 4);
+        attachSearch(txtSearch, tblGedung);
+
+        JScrollPane scroll = new JScrollPane(tblGedung);
+        scroll.setBorder(BorderFactory.createLineBorder(BORDER_GRAY));
+
+        PillButton btnTambah = new PillButton("Tambah Gedung", SUCCESS, new Color(21, 128, 61));
+        PillButton btnUbah = new PillButton("Ubah Gedung", PRIMARY, PRIMARY_HOVER);
+        PillButton btnToggle = new PillButton("Aktif / Nonaktifkan", WARNING, new Color(180, 83, 9));
+        PillButton btnRefresh = new PillButton("Refresh", new Color(100, 116, 139), new Color(71, 85, 105));
 
         btnTambah.addActionListener(e -> showGedungDialog(null));
         btnUbah.addActionListener(e -> {
-            int row = tblGedung.getSelectedRow();
-            if (row < 0) {
+            int viewRow = tblGedung.getSelectedRow();
+            if (viewRow < 0) {
                 JOptionPane.showMessageDialog(this, "Pilih gedung terlebih dahulu.");
                 return;
             }
-            showGedungDialog(daftarGedung.get(row));
+            int modelRow = tblGedung.convertRowIndexToModel(viewRow);
+            showGedungDialog(daftarGedung.get(modelRow));
         });
         btnToggle.addActionListener(e -> toggleStatusGedungAsync());
         btnRefresh.addActionListener(e -> loadGedungAsync());
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        actions.setOpaque(false);
         actions.add(btnTambah);
         actions.add(btnUbah);
         actions.add(btnToggle);
         actions.add(btnRefresh);
 
-        panel.add(new JScrollPane(tblGedung), BorderLayout.CENTER);
-        panel.add(actions, BorderLayout.SOUTH);
-        return panel;
+        card.add(header, BorderLayout.NORTH);
+        card.add(scroll, BorderLayout.CENTER);
+        card.add(actions, BorderLayout.SOUTH);
+        return card;
     }
 
-    private JPanel buildVerifikasiTab() {
-        JPanel panel = new JPanel(new BorderLayout(10, 10));
-        panel.setBorder(new EmptyBorder(10, 10, 10, 10));
+    private JPanel buildVerifikasiPage() {
+        RoundedPanel card = new RoundedPanel(24, Color.WHITE);
+        card.setLayout(new BorderLayout(0, 14));
+        card.setBorder(new EmptyBorder(20, 22, 20, 22));
 
-        JButton btnSetuju = new JButton("Setujui");
-        JButton btnTolak = new JButton("Tolak");
+        JPanel header = new JPanel(new BorderLayout(10, 0));
+        header.setOpaque(false);
+
+        JLabel heading = new JLabel("Verifikasi & Jadwal Reservasi");
+        heading.setFont(new Font("SansSerif", Font.BOLD, 16));
+        heading.setForeground(TEXT_DARK);
+
+        JTextField txtSearch = new JTextField(18);
+        txtSearch.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        txtSearch.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_GRAY, 1),
+                new EmptyBorder(6, 10, 6, 10)));
+        JPanel searchPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        searchPanel.setOpaque(false);
+        searchPanel.add(new JLabel("Cari:"));
+        searchPanel.add(txtSearch);
+
+        header.add(heading, BorderLayout.WEST);
+        header.add(searchPanel, BorderLayout.EAST);
+
+        styleTable(tblVerifikasi, 6);
+        attachSearch(txtSearch, tblVerifikasi);
+
+        JScrollPane scroll = new JScrollPane(tblVerifikasi);
+        scroll.setBorder(BorderFactory.createLineBorder(BORDER_GRAY));
+
+        PillButton btnSetuju = new PillButton("Setujui", SUCCESS, new Color(21, 128, 61));
+        PillButton btnTolak = new PillButton("Tolak", DANGER, new Color(185, 28, 28));
         btnSetuju.addActionListener(e -> verifikasiAsync(true));
         btnTolak.addActionListener(e -> verifikasiAsync(false));
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        actions.setOpaque(false);
         actions.add(btnSetuju);
         actions.add(btnTolak);
 
-        panel.add(new JScrollPane(tblVerifikasi), BorderLayout.CENTER);
-        panel.add(actions, BorderLayout.SOUTH);
-        return panel;
+        card.add(header, BorderLayout.NORTH);
+        card.add(scroll, BorderLayout.CENTER);
+        card.add(actions, BorderLayout.SOUTH);
+        return card;
     }
 
     private void loadGedungAsync() {
@@ -137,15 +376,20 @@ public class DashboardAdmin extends JFrame {
                 try {
                     daftarGedung = get();
                     modelGedung.setRowCount(0);
+                    int aktif = 0;
                     for (Gedung g : daftarGedung) {
-                        modelGedung.addRow(new Object[]{
-                                g.getBuildingId(),
+                        if (g.isActive())
+                            aktif++;
+                        modelGedung.addRow(new Object[] {
+                                g.getIdGedung(),
                                 g.getBuildingCode(),
-                                g.getBuildingName(),
+                                g.getNamaGedung(),
                                 g.getLocation() == null ? "-" : g.getLocation(),
                                 g.isActive() ? "Aktif" : "Nonaktif"
                         });
                     }
+                    kpiTotalGedung.setText(String.valueOf(daftarGedung.size()));
+                    kpiGedungAktif.setText(String.valueOf(aktif));
                 } catch (Exception ex) {
                     JOptionPane.showMessageDialog(DashboardAdmin.this,
                             "Gagal memuat gedung: " + ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
@@ -156,15 +400,21 @@ public class DashboardAdmin extends JFrame {
 
     private void showGedungDialog(Gedung existing) {
         JTextField txtCode = new JTextField(existing == null ? "" : existing.getBuildingCode());
-        JTextField txtName = new JTextField(existing == null ? "" : existing.getBuildingName());
-        JTextField txtLoc = new JTextField(existing == null || existing.getLocation() == null ? "" : existing.getLocation());
-        JTextField txtDesc = new JTextField(existing == null || existing.getDescription() == null ? "" : existing.getDescription());
+        JTextField txtName = new JTextField(existing == null ? "" : existing.getNamaGedung());
+        JTextField txtLoc = new JTextField(
+                existing == null || existing.getLocation() == null ? "" : existing.getLocation());
+        JTextField txtDesc = new JTextField(
+                existing == null || existing.getDescription() == null ? "" : existing.getDescription());
 
-        JPanel form = new JPanel(new GridLayout(0, 2, 6, 6));
-        form.add(new JLabel("Kode Gedung:")); form.add(txtCode);
-        form.add(new JLabel("Nama Gedung:")); form.add(txtName);
-        form.add(new JLabel("Lokasi:")); form.add(txtLoc);
-        form.add(new JLabel("Deskripsi:")); form.add(txtDesc);
+        JPanel form = new JPanel(new GridLayout(0, 2, 8, 8));
+        form.add(new JLabel("Kode Gedung:"));
+        form.add(txtCode);
+        form.add(new JLabel("Nama Gedung:"));
+        form.add(txtName);
+        form.add(new JLabel("Lokasi:"));
+        form.add(txtLoc);
+        form.add(new JLabel("Deskripsi:"));
+        form.add(txtDesc);
 
         if (JOptionPane.showConfirmDialog(this, form,
                 existing == null ? "Tambah Gedung" : "Ubah Gedung",
@@ -176,9 +426,11 @@ public class DashboardAdmin extends JFrame {
             @Override
             protected Void doInBackground() throws Exception {
                 if (existing == null) {
-                    gedungService.tambahGedung(txtCode.getText(), txtName.getText(), txtDesc.getText(), txtLoc.getText());
+                    gedungService.tambahGedung(txtCode.getText(), txtName.getText(), txtDesc.getText(),
+                            txtLoc.getText());
                 } else {
-                    gedungService.ubahGedung(existing.getBuildingId(), txtCode.getText(), txtName.getText(), txtDesc.getText(), txtLoc.getText());
+                    gedungService.ubahGedung(existing.getIdGedung(), txtCode.getText(), txtName.getText(),
+                            txtDesc.getText(), txtLoc.getText());
                 }
                 return null;
             }
@@ -190,26 +442,29 @@ public class DashboardAdmin extends JFrame {
                     loadGedungAsync();
                 } catch (Exception ex) {
                     Throwable cause = ex.getCause() != null ? ex.getCause() : ex;
-                    JOptionPane.showMessageDialog(DashboardAdmin.this, cause.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+                    JOptionPane.showMessageDialog(DashboardAdmin.this, cause.getMessage(), "Error",
+                            JOptionPane.ERROR_MESSAGE);
                 }
             }
         }.execute();
     }
 
     private void toggleStatusGedungAsync() {
-        int row = tblGedung.getSelectedRow();
-        if (row < 0) {
+        int viewRow = tblGedung.getSelectedRow();
+        if (viewRow < 0) {
             JOptionPane.showMessageDialog(this, "Pilih gedung terlebih dahulu.");
             return;
         }
-        Gedung g = daftarGedung.get(row);
+        int modelRow = tblGedung.convertRowIndexToModel(viewRow);
+        Gedung g = daftarGedung.get(modelRow);
+
         new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() throws Exception {
                 if (g.isActive()) {
-                    gedungService.nonaktifkanGedung(g.getBuildingId());
+                    gedungService.nonaktifkanGedung(g.getIdGedung());
                 } else {
-                    gedungService.aktifkanGedung(g.getBuildingId());
+                    gedungService.aktifkanGedung(g.getIdGedung());
                 }
                 return null;
             }
@@ -220,25 +475,27 @@ public class DashboardAdmin extends JFrame {
                     get();
                     loadGedungAsync();
                 } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(DashboardAdmin.this, ex.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+                    JOptionPane.showMessageDialog(DashboardAdmin.this, ex.getMessage(), "Error",
+                            JOptionPane.ERROR_MESSAGE);
                 }
             }
         }.execute();
     }
 
     private void verifikasiAsync(boolean approve) {
-        int row = tblVerifikasi.getSelectedRow();
-        if (row < 0) {
+        int viewRow = tblVerifikasi.getSelectedRow();
+        if (viewRow < 0) {
             JOptionPane.showMessageDialog(this, "Pilih pengajuan reservasi terlebih dahulu.");
             return;
         }
+        int row = tblVerifikasi.convertRowIndexToModel(viewRow);
         String catatan = JOptionPane.showInputDialog(this, approve ? "Catatan (opsional):" : "Alasan penolakan:");
-        if (catatan == null) return;
+        if (catatan == null)
+            return;
 
         new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() {
-                // Siap disambungkan ke ApprovalService (Anggota 3)
                 return null;
             }
 
@@ -246,20 +503,161 @@ public class DashboardAdmin extends JFrame {
             protected void done() {
                 modelVerifikasi.setValueAt(approve ? "APPROVED" : "REJECTED", row, 6);
                 modelVerifikasi.setValueAt(catatan.isBlank() ? "-" : catatan, row, 7);
+                updateReservasiKpi();
             }
         }.execute();
     }
 
     private void loadVerifikasiDummy() {
-        modelVerifikasi.addRow(new Object[]{1, "Baiq Aulia", "Auditorium Unram", "2026-12-20 08:00", "2026-12-20 13:00", "Seminar HIMATIKA", "PENDING", "-"});
-        modelVerifikasi.addRow(new Object[]{2, "M. Rizki", "Ruang Sidang FT", "2026-12-22 13:00", "2026-12-22 16:00", "Workshop Gemastik", "APPROVED", "Koordinasi H-1"});
+        modelVerifikasi.addRow(new Object[] { 1, "Baiq Aulia", "Auditorium Unram", "2026-12-20 08:00",
+                "2026-12-20 13:00", "Seminar HIMATIKA", "PENDING", "-" });
+        modelVerifikasi.addRow(new Object[] { 2, "M. Rizki", "Ruang Sidang FT", "2026-12-22 13:00", "2026-12-22 16:00",
+                "Workshop Gemastik", "APPROVED", "Koordinasi H-1" });
+        updateReservasiKpi();
     }
+
+    private void updateReservasiKpi() {
+        int pending = 0, approved = 0;
+        for (int i = 0; i < modelVerifikasi.getRowCount(); i++) {
+            String status = String.valueOf(modelVerifikasi.getValueAt(i, 6));
+            if ("PENDING".equals(status))
+                pending++;
+            else if ("APPROVED".equals(status))
+                approved++;
+        }
+        kpiPending.setText(String.valueOf(pending));
+        kpiApproved.setText(String.valueOf(approved));
+    }
+
     private void logout() {
-
-        SessionManager.logout();
-
+        authService.logout();
         dispose();
-
         new LoginFrame().setVisible(true);
+    }
+
+    private void styleTable(JTable table, int statusCol) {
+        table.setRowHeight(34);
+        table.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        table.setShowVerticalLines(false);
+        table.setGridColor(BORDER_GRAY);
+        table.getTableHeader().setFont(new Font("SansSerif", Font.BOLD, 13));
+        table.getTableHeader().setBackground(new Color(248, 250, 252));
+        table.getTableHeader().setForeground(TEXT_DARK);
+        table.setSelectionBackground(new Color(224, 231, 255));
+        table.setSelectionForeground(TEXT_DARK);
+        table.setFillsViewportHeight(true);
+
+        if (statusCol >= 0 && statusCol < table.getColumnCount()) {
+            table.getColumnModel().getColumn(statusCol).setCellRenderer(new StatusRenderer());
+        }
+    }
+
+    private void attachSearch(JTextField field, JTable table) {
+        TableRowSorter<TableModel> sorter = new TableRowSorter<>(table.getModel());
+        table.setRowSorter(sorter);
+        field.getDocument().addDocumentListener(new DocumentListener() {
+            private void filter() {
+                String text = field.getText().trim();
+                sorter.setRowFilter(text.isEmpty() ? null : RowFilter.regexFilter("(?i)" + Pattern.quote(text)));
+            }
+
+            @Override
+            public void insertUpdate(DocumentEvent e) {
+                filter();
+            }
+
+            @Override
+            public void removeUpdate(DocumentEvent e) {
+                filter();
+            }
+
+            @Override
+            public void changedUpdate(DocumentEvent e) {
+                filter();
+            }
+        });
+    }
+
+    private static class RoundedPanel extends JPanel {
+        private final int radius;
+        private final Color bg;
+
+        RoundedPanel(int radius, Color bg) {
+            this.radius = radius;
+            this.bg = bg;
+            setOpaque(false);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setColor(bg);
+            g2.fillRoundRect(0, 0, getWidth(), getHeight(), radius, radius);
+            g2.dispose();
+            super.paintComponent(g);
+        }
+    }
+
+    private static class PillButton extends JButton {
+        private final Color normalBg;
+        private final Color hoverBg;
+
+        PillButton(String text, Color normalBg, Color hoverBg) {
+            super(text);
+            this.normalBg = normalBg;
+            this.hoverBg = hoverBg;
+            setFont(new Font("SansSerif", Font.BOLD, 13));
+            setForeground(Color.WHITE);
+            setFocusPainted(false);
+            setBorderPainted(false);
+            setContentAreaFilled(false);
+            setBorder(new EmptyBorder(9, 18, 9, 18));
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int arc = getHeight();
+            g2.setColor(getModel().isRollover() ? hoverBg : normalBg);
+            g2.fillRoundRect(0, 0, getWidth(), getHeight(), arc, arc);
+            g2.dispose();
+            super.paintComponent(g);
+        }
+    }
+
+    private static class StatusRenderer extends DefaultTableCellRenderer {
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value,
+                boolean isSelected, boolean hasFocus, int row, int column) {
+            JLabel lbl = (JLabel) super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
+            lbl.setHorizontalAlignment(SwingConstants.CENTER);
+            lbl.setFont(new Font("SansSerif", Font.BOLD, 12));
+            String s = value == null ? "" : value.toString();
+
+            if (!isSelected) {
+                switch (s) {
+                    case "Aktif", "APPROVED" -> {
+                        lbl.setBackground(new Color(220, 252, 231));
+                        lbl.setForeground(new Color(21, 128, 61));
+                    }
+                    case "PENDING" -> {
+                        lbl.setBackground(new Color(254, 243, 199));
+                        lbl.setForeground(new Color(180, 83, 9));
+                    }
+                    case "Nonaktif", "REJECTED" -> {
+                        lbl.setBackground(new Color(254, 226, 226));
+                        lbl.setForeground(new Color(185, 28, 28));
+                    }
+                    default -> {
+                        lbl.setBackground(Color.WHITE);
+                        lbl.setForeground(TEXT_DARK);
+                    }
+                }
+            }
+            return lbl;
+        }
     }
 }

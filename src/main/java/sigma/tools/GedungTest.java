@@ -20,13 +20,13 @@ public class GedungTest {
 
                 System.out.println("--------------------------");
                 System.out.println(
-                    "ID       : " + gedung.getBuildingId()
+                    "ID       : " + gedung.getIdGedung()
                 );
                 System.out.println(
                     "Kode     : " + gedung.getBuildingCode()
                 );
                 System.out.println(
-                    "Nama     : " + gedung.getBuildingName()
+                    "Nama     : " + gedung.getNamaGedung()
                 );
                 System.out.println(
                     "Lokasi   : " + gedung.getLocation()
