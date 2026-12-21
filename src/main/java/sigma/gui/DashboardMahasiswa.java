@@ -20,6 +20,7 @@ import javax.swing.table.TableRowSorter;
 
 import sigma.model.Gedung;
 import sigma.model.Reservasi;
+import sigma.model.ReservationStatusHistory;
 import sigma.model.User;
 import sigma.service.AuthService;
 import sigma.service.GedungService;
@@ -229,8 +230,7 @@ public class DashboardMahasiswa extends JFrame {
             cardLayout.show(contentCards, cardName);
             if ("GEDUNG".equals(cardName) || "OVERVIEW".equals(cardName) || "RESERVASI".equals(cardName)) {
                 loadGedungAsync();
-            }
-            if ("OVERVIEW".equals(cardName) || "JADWAL".equals(cardName)) {
+            } else if ("JADWAL".equals(cardName)) {
                 loadJadwalAsync();
             }
         });
@@ -480,16 +480,20 @@ public class DashboardMahasiswa extends JFrame {
         header.add(searchPanel, BorderLayout.EAST);
 
         styleTable(tblJadwal, 5);
+        tblJadwal.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         attachSearch(txtSearch, tblJadwal);
 
         JScrollPane scroll = new JScrollPane(tblJadwal);
         scroll.setBorder(BorderFactory.createLineBorder(BORDER_GRAY));
 
-        PillButton btnBatal = new PillButton("Batalkan Pengajuan (PENDING)", DANGER, new Color(185, 28, 28));
+        PillButton btnRiwayat = new PillButton("Lihat Riwayat", PRIMARY, PRIMARY_HOVER);
+        PillButton btnBatal = new PillButton("Batalkan Reservasi", DANGER, new Color(185, 28, 28));
+        btnRiwayat.addActionListener(e -> lihatRiwayatAsync());
         btnBatal.addActionListener(e -> batalkanReservasiAsync());
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         actions.setOpaque(false);
+        actions.add(btnRiwayat);
         actions.add(btnBatal);
 
         card.add(header, BorderLayout.NORTH);
@@ -508,6 +512,9 @@ public class DashboardMahasiswa extends JFrame {
             @Override
             protected void done() {
                 try {
+                    Gedung prevSelected = (Gedung) cbGedung.getSelectedItem();
+                    long prevId = prevSelected == null ? -1 : prevSelected.getIdGedung();
+
                     daftarGedung = get();
                     modelGedung.setRowCount(0);
                     cbGedung.removeAllItems();
@@ -520,6 +527,9 @@ public class DashboardMahasiswa extends JFrame {
                                 g.isActive() ? "Aktif" : "Nonaktif"
                         });
                         cbGedung.addItem(g);
+                        if (g.getIdGedung() == prevId) {
+                            cbGedung.setSelectedItem(g);
+                        }
                     }
                     kpiGedungAktif.setText(String.valueOf(daftarGedung.size()));
                     loadJadwalAsync();
@@ -565,11 +575,47 @@ public class DashboardMahasiswa extends JFrame {
         if (row < 0 || row >= daftarGedung.size())
             return;
         Gedung g = daftarGedung.get(row);
-        txtDetailGedung.setText(
-                "Kode      : " + g.getBuildingCode() + "\n"
-                        + "Nama      : " + g.getNamaGedung() + "\n"
-                        + "Lokasi    : " + (g.getLocation() == null ? "-" : g.getLocation()) + "\n"
-                        + "Deskripsi : " + (g.getDescription() == null ? "-" : g.getDescription()));
+        String dasar = "Kode      : " + g.getBuildingCode() + "\n"
+                + "Nama      : " + g.getNamaGedung() + "\n"
+                + "Lokasi    : " + (g.getLocation() == null ? "-" : g.getLocation()) + "\n"
+                + "Deskripsi : " + (g.getDescription() == null ? "-" : g.getDescription()) + "\n"
+                + "Jadwal Terpesan: memuat...";
+        txtDetailGedung.setText(dasar);
+
+        new SwingWorker<List<Reservasi>, Void>() {
+            @Override
+            protected List<Reservasi> doInBackground() {
+                return reservationService.getJadwalGedung(g.getIdGedung());
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    List<Reservasi> jadwal = get();
+                    StringBuilder sb = new StringBuilder();
+                    sb.append("Kode      : ").append(g.getBuildingCode()).append("\n")
+                            .append("Nama      : ").append(g.getNamaGedung()).append("\n")
+                            .append("Lokasi    : ").append(g.getLocation() == null ? "-" : g.getLocation()).append("\n")
+                            .append("Deskripsi : ").append(g.getDescription() == null ? "-" : g.getDescription()).append("\n")
+                            .append("Jadwal Terpesan (PENDING/APPROVED):");
+                    if (jadwal.isEmpty()) {
+                        sb.append(" Belum ada jadwal terpesan.");
+                    } else {
+                        for (Reservasi r : jadwal) {
+                            sb.append("\n  - ")
+                                    .append(r.getStartTime().format(DT_FORMAT))
+                                    .append(" s/d ")
+                                    .append(r.getEndTime().format(DT_FORMAT))
+                                    .append(" [").append(r.getStatus().name()).append("] ")
+                                    .append(r.getPurpose());
+                        }
+                    }
+                    txtDetailGedung.setText(sb.toString());
+                    txtDetailGedung.setCaretPosition(0);
+                } catch (Exception ignored) {
+                }
+            }
+        }.execute();
     }
 
     private void ajukanReservasiAsync() {
@@ -625,8 +671,9 @@ public class DashboardMahasiswa extends JFrame {
             return;
         }
         int row = tblJadwal.convertRowIndexToModel(viewRow);
-        if (!"PENDING".equals(modelJadwal.getValueAt(row, 5))) {
-            JOptionPane.showMessageDialog(this, "Hanya status PENDING yang dapat dibatalkan.");
+        String status = String.valueOf(modelJadwal.getValueAt(row, 5));
+        if (!"PENDING".equals(status) && !"APPROVED".equals(status)) {
+            JOptionPane.showMessageDialog(this, "Hanya reservasi berstatus PENDING atau APPROVED yang dapat dibatalkan.");
             return;
         }
         long id = ((Number) modelJadwal.getValueAt(row, 0)).longValue();
@@ -634,7 +681,7 @@ public class DashboardMahasiswa extends JFrame {
         String input = JOptionPane.showInputDialog(this,
                 "Alasan pembatalan:", "Batalkan Reservasi", JOptionPane.QUESTION_MESSAGE);
         if (input == null)
-            return; 
+            return;
         if (input.isBlank()) {
             JOptionPane.showMessageDialog(this, "Alasan pembatalan wajib diisi.");
             return;
@@ -653,9 +700,57 @@ public class DashboardMahasiswa extends JFrame {
                 try {
                     get();
                     loadJadwalAsync();
+                    JOptionPane.showMessageDialog(DashboardMahasiswa.this, "Reservasi berhasil dibatalkan.");
                 } catch (Exception ex) {
                     JOptionPane.showMessageDialog(DashboardMahasiswa.this,
                             pesanError(ex), "Gagal Membatalkan", JOptionPane.WARNING_MESSAGE);
+                }
+            }
+        }.execute();
+    }
+
+    private void lihatRiwayatAsync() {
+        int viewRow = tblJadwal.getSelectedRow();
+        if (viewRow < 0) {
+            JOptionPane.showMessageDialog(this, "Pilih reservasi terlebih dahulu untuk melihat riwayat.");
+            return;
+        }
+        int row = tblJadwal.convertRowIndexToModel(viewRow);
+        long id = ((Number) modelJadwal.getValueAt(row, 0)).longValue();
+
+        new SwingWorker<List<ReservationStatusHistory>, Void>() {
+            @Override
+            protected List<ReservationStatusHistory> doInBackground() {
+                return reservationService.getRiwayat(id);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    List<ReservationStatusHistory> list = get();
+                    StringBuilder sb = new StringBuilder();
+                    if (list.isEmpty()) {
+                        sb.append("Belum ada riwayat perubahan status.");
+                    } else {
+                        for (ReservationStatusHistory h : list) {
+                            String waktu = h.getChangedAt() == null ? "-" : h.getChangedAt().format(DT_FORMAT);
+                            String dari = h.getOldStatus() == null ? "BARU" : h.getOldStatus().name();
+                            sb.append("[").append(waktu).append("] ")
+                                    .append(dari).append(" -> ").append(h.getNewStatus().name()).append("\n");
+                            if (h.getNotes() != null && !h.getNotes().isBlank()) {
+                                sb.append("   Catatan: ").append(h.getNotes()).append("\n");
+                            }
+                        }
+                    }
+                    JTextArea area = new JTextArea(sb.toString(), 10, 44);
+                    area.setEditable(false);
+                    area.setLineWrap(true);
+                    area.setWrapStyleWord(true);
+                    JOptionPane.showMessageDialog(DashboardMahasiswa.this, new JScrollPane(area),
+                            "Riwayat Status Reservasi #" + id, JOptionPane.INFORMATION_MESSAGE);
+                } catch (Exception ex) {
+                    JOptionPane.showMessageDialog(DashboardMahasiswa.this,
+                            "Gagal memuat riwayat: " + pesanError(ex), "Error", JOptionPane.ERROR_MESSAGE);
                 }
             }
         }.execute();

@@ -19,11 +19,14 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableModel;
 import javax.swing.table.TableRowSorter;
 
+import sigma.model.Fasilitas;
 import sigma.model.Gedung;
 import sigma.model.Reservasi;
+import sigma.model.ReservationStatusHistory;
 import sigma.model.User;
 import sigma.service.ApprovalService;
 import sigma.service.AuthService;
+import sigma.service.FasilitasService;
 import sigma.service.GedungService;
 import sigma.service.ReservationService;
 import sigma.util.SessionManager;
@@ -46,6 +49,7 @@ public class DashboardAdmin extends JFrame {
 
     private final AuthService authService = new AuthService();
     private final GedungService gedungService = new GedungService();
+    private final FasilitasService fasilitasService = new FasilitasService();
     private final ReservationService reservationService = new ReservationService();
     private final ApprovalService approvalService = new ApprovalService();
 
@@ -65,6 +69,13 @@ public class DashboardAdmin extends JFrame {
             return false;
         }
     };
+    private final DefaultTableModel modelFasilitas = new DefaultTableModel(
+            new String[] { "ID", "Nama Fasilitas", "Deskripsi" }, 0) {
+        @Override
+        public boolean isCellEditable(int r, int c) {
+            return false;
+        }
+    };
     private final DefaultTableModel modelVerifikasi = new DefaultTableModel(
             new String[] { "ID", "Pemohon", "Gedung", "Waktu Mulai", "Waktu Selesai", "Keperluan", "Status",
                     "Catatan" },
@@ -76,9 +87,11 @@ public class DashboardAdmin extends JFrame {
     };
 
     private final JTable tblGedung = new JTable(modelGedung);
+    private final JTable tblFasilitas = new JTable(modelFasilitas);
     private final JTable tblVerifikasi = new JTable(modelVerifikasi);
     private final JTable tblOverview = new JTable(modelVerifikasi);
     private List<Gedung> daftarGedung = new ArrayList<>();
+    private List<Fasilitas> daftarFasilitas = new ArrayList<>();
 
     //
     private record DataVerifikasi(Map<Long, String> namaGedung, List<Reservasi> reservasi) {
@@ -110,6 +123,7 @@ public class DashboardAdmin extends JFrame {
         contentCards.setBorder(new EmptyBorder(20, 24, 20, 24));
         contentCards.add(buildOverviewPage(), "OVERVIEW");
         contentCards.add(buildGedungPage(), "GEDUNG");
+        contentCards.add(buildFasilitasPage(), "FASILITAS");
         contentCards.add(buildVerifikasiPage(), "VERIFIKASI");
 
         mainArea.add(contentCards, BorderLayout.CENTER);
@@ -117,6 +131,7 @@ public class DashboardAdmin extends JFrame {
         setContentPane(root);
 
         loadGedungAsync();
+        loadFasilitasAsync();
         loadVerifikasiAsync();
     }
 
@@ -214,6 +229,8 @@ public class DashboardAdmin extends JFrame {
         sidebar.add(Box.createVerticalStrut(8));
         sidebar.add(createNavButton("Kelola Gedung", "GEDUNG"));
         sidebar.add(Box.createVerticalStrut(8));
+        sidebar.add(createNavButton("Kelola Fasilitas", "FASILITAS"));
+        sidebar.add(Box.createVerticalStrut(8));
         sidebar.add(createNavButton("Verifikasi & Jadwal", "VERIFIKASI"));
         sidebar.add(Box.createVerticalGlue());
 
@@ -238,6 +255,9 @@ public class DashboardAdmin extends JFrame {
             if ("GEDUNG".equals(cardName) || "OVERVIEW".equals(cardName)) {
                 loadGedungAsync();
             }
+            if ("FASILITAS".equals(cardName)) {
+                loadFasilitasAsync();
+            }
             if ("OVERVIEW".equals(cardName) || "VERIFIKASI".equals(cardName)) {
                 loadVerifikasiAsync();
             }
@@ -258,6 +278,7 @@ public class DashboardAdmin extends JFrame {
         PillButton btnSync = new PillButton("Refresh Data", PRIMARY, PRIMARY_HOVER);
         btnSync.addActionListener(e -> {
             loadGedungAsync();
+            loadFasilitasAsync();
             loadVerifikasiAsync();
         });
 
@@ -353,6 +374,7 @@ public class DashboardAdmin extends JFrame {
         header.add(searchPanel, BorderLayout.EAST);
 
         styleTable(tblGedung, 4);
+        tblGedung.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         attachSearch(txtSearch, tblGedung);
 
         JScrollPane scroll = new JScrollPane(tblGedung);
@@ -389,6 +411,69 @@ public class DashboardAdmin extends JFrame {
         return card;
     }
 
+    private JPanel buildFasilitasPage() {
+        RoundedPanel card = new RoundedPanel(24, Color.WHITE);
+        card.setLayout(new BorderLayout(0, 14));
+        card.setBorder(new EmptyBorder(20, 22, 20, 22));
+
+        JPanel header = new JPanel(new BorderLayout(10, 0));
+        header.setOpaque(false);
+
+        JLabel heading = new JLabel("Master Data Fasilitas Gedung");
+        heading.setFont(new Font("SansSerif", Font.BOLD, 16));
+        heading.setForeground(TEXT_DARK);
+
+        JTextField txtSearch = new JTextField(18);
+        txtSearch.setFont(new Font("SansSerif", Font.PLAIN, 13));
+        txtSearch.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(BORDER_GRAY, 1),
+                new EmptyBorder(6, 10, 6, 10)));
+        JPanel searchPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        searchPanel.setOpaque(false);
+        searchPanel.add(new JLabel("Cari:"));
+        searchPanel.add(txtSearch);
+
+        header.add(heading, BorderLayout.WEST);
+        header.add(searchPanel, BorderLayout.EAST);
+
+        styleTable(tblFasilitas, -1);
+        tblFasilitas.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        attachSearch(txtSearch, tblFasilitas);
+
+        JScrollPane scroll = new JScrollPane(tblFasilitas);
+        scroll.setBorder(BorderFactory.createLineBorder(BORDER_GRAY));
+
+        PillButton btnTambah = new PillButton("Tambah Fasilitas", SUCCESS, new Color(21, 128, 61));
+        PillButton btnUbah = new PillButton("Ubah Fasilitas", PRIMARY, PRIMARY_HOVER);
+        PillButton btnHapus = new PillButton("Hapus Fasilitas", DANGER, new Color(185, 28, 28));
+        PillButton btnRefresh = new PillButton("Refresh", new Color(100, 116, 139), new Color(71, 85, 105));
+
+        btnTambah.addActionListener(e -> showFasilitasDialog(null));
+        btnUbah.addActionListener(e -> {
+            int viewRow = tblFasilitas.getSelectedRow();
+            if (viewRow < 0) {
+                JOptionPane.showMessageDialog(this, "Pilih fasilitas terlebih dahulu.");
+                return;
+            }
+            int modelRow = tblFasilitas.convertRowIndexToModel(viewRow);
+            showFasilitasDialog(daftarFasilitas.get(modelRow));
+        });
+        btnHapus.addActionListener(e -> hapusFasilitasAsync());
+        btnRefresh.addActionListener(e -> loadFasilitasAsync());
+
+        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
+        actions.setOpaque(false);
+        actions.add(btnTambah);
+        actions.add(btnUbah);
+        actions.add(btnHapus);
+        actions.add(btnRefresh);
+
+        card.add(header, BorderLayout.NORTH);
+        card.add(scroll, BorderLayout.CENTER);
+        card.add(actions, BorderLayout.SOUTH);
+        return card;
+    }
+
     private JPanel buildVerifikasiPage() {
         RoundedPanel card = new RoundedPanel(24, Color.WHITE);
         card.setLayout(new BorderLayout(0, 14));
@@ -415,18 +500,22 @@ public class DashboardAdmin extends JFrame {
         header.add(searchPanel, BorderLayout.EAST);
 
         styleTable(tblVerifikasi, 6);
+        tblVerifikasi.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         attachSearch(txtSearch, tblVerifikasi);
 
         JScrollPane scroll = new JScrollPane(tblVerifikasi);
         scroll.setBorder(BorderFactory.createLineBorder(BORDER_GRAY));
 
+        PillButton btnRiwayat = new PillButton("Lihat Riwayat", PRIMARY, PRIMARY_HOVER);
         PillButton btnSetuju = new PillButton("Setujui", SUCCESS, new Color(21, 128, 61));
         PillButton btnTolak = new PillButton("Tolak", DANGER, new Color(185, 28, 28));
+        btnRiwayat.addActionListener(e -> lihatRiwayatAsync());
         btnSetuju.addActionListener(e -> verifikasiAsync(true));
         btnTolak.addActionListener(e -> verifikasiAsync(false));
 
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 0));
         actions.setOpaque(false);
+        actions.add(btnRiwayat);
         actions.add(btnSetuju);
         actions.add(btnTolak);
 
@@ -465,6 +554,157 @@ public class DashboardAdmin extends JFrame {
                 } catch (Exception ex) {
                     JOptionPane.showMessageDialog(DashboardAdmin.this,
                             "Gagal memuat gedung: " + pesanError(ex), "Error", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }.execute();
+    }
+
+    private void loadFasilitasAsync() {
+        new SwingWorker<List<Fasilitas>, Void>() {
+            @Override
+            protected List<Fasilitas> doInBackground() throws Exception {
+                return fasilitasService.getAllFasilitas();
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    daftarFasilitas = get();
+                    modelFasilitas.setRowCount(0);
+                    for (Fasilitas f : daftarFasilitas) {
+                        modelFasilitas.addRow(new Object[] {
+                                f.getFacilityId(),
+                                f.getFacilityName(),
+                                f.getDescription() == null ? "-" : f.getDescription()
+                        });
+                    }
+                } catch (Exception ex) {
+                    JOptionPane.showMessageDialog(DashboardAdmin.this,
+                            "Gagal memuat fasilitas: " + pesanError(ex), "Error", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }.execute();
+    }
+
+    private void showFasilitasDialog(Fasilitas existing) {
+        JTextField txtName = new JTextField(existing == null ? "" : existing.getFacilityName());
+        JTextField txtDesc = new JTextField(
+                existing == null || existing.getDescription() == null ? "" : existing.getDescription());
+
+        JPanel form = new JPanel(new GridLayout(0, 2, 8, 8));
+        form.add(new JLabel("Nama Fasilitas:"));
+        form.add(txtName);
+        form.add(new JLabel("Deskripsi:"));
+        form.add(txtDesc);
+
+        if (JOptionPane.showConfirmDialog(this, form,
+                existing == null ? "Tambah Fasilitas" : "Ubah Fasilitas",
+                JOptionPane.OK_CANCEL_OPTION) != JOptionPane.OK_OPTION) {
+            return;
+        }
+
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws Exception {
+                if (existing == null) {
+                    fasilitasService.tambahFasilitas(txtName.getText(), txtDesc.getText());
+                } else {
+                    fasilitasService.ubahFasilitas(existing.getFacilityId(), txtName.getText(), txtDesc.getText());
+                }
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    get();
+                    loadFasilitasAsync();
+                } catch (Exception ex) {
+                    JOptionPane.showMessageDialog(DashboardAdmin.this, pesanError(ex), "Error",
+                            JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }.execute();
+    }
+
+    private void hapusFasilitasAsync() {
+        int viewRow = tblFasilitas.getSelectedRow();
+        if (viewRow < 0) {
+            JOptionPane.showMessageDialog(this, "Pilih fasilitas terlebih dahulu.");
+            return;
+        }
+        int modelRow = tblFasilitas.convertRowIndexToModel(viewRow);
+        Fasilitas f = daftarFasilitas.get(modelRow);
+
+        if (JOptionPane.showConfirmDialog(this,
+                "Hapus fasilitas \"" + f.getFacilityName() + "\"?",
+                "Konfirmasi Hapus", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        new SwingWorker<Void, Void>() {
+            @Override
+            protected Void doInBackground() throws Exception {
+                fasilitasService.hapusFasilitas(f.getFacilityId());
+                return null;
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    get();
+                    loadFasilitasAsync();
+                } catch (Exception ex) {
+                    JOptionPane.showMessageDialog(DashboardAdmin.this, pesanError(ex), "Error",
+                            JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        }.execute();
+    }
+
+    private void lihatRiwayatAsync() {
+        int viewRow = tblVerifikasi.getSelectedRow();
+        if (viewRow < 0) {
+            JOptionPane.showMessageDialog(this, "Pilih reservasi terlebih dahulu untuk melihat riwayat.");
+            return;
+        }
+        int row = tblVerifikasi.convertRowIndexToModel(viewRow);
+        long id = ((Number) modelVerifikasi.getValueAt(row, 0)).longValue();
+
+        new SwingWorker<List<ReservationStatusHistory>, Void>() {
+            @Override
+            protected List<ReservationStatusHistory> doInBackground() {
+                return reservationService.getRiwayat(id);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    List<ReservationStatusHistory> list = get();
+                    StringBuilder sb = new StringBuilder();
+                    if (list.isEmpty()) {
+                        sb.append("Belum ada riwayat perubahan status.");
+                    } else {
+                        for (ReservationStatusHistory h : list) {
+                            String waktu = h.getChangedAt() == null ? "-" : h.getChangedAt().format(DT_FORMAT);
+                            String dari = h.getOldStatus() == null ? "BARU" : h.getOldStatus().name();
+                            sb.append("[").append(waktu).append("] ")
+                                    .append(dari).append(" -> ").append(h.getNewStatus().name())
+                                    .append(" (User #").append(h.getChangedBy()).append(")\n");
+                            if (h.getNotes() != null && !h.getNotes().isBlank()) {
+                                sb.append("   Catatan: ").append(h.getNotes()).append("\n");
+                            }
+                        }
+                    }
+                    JTextArea area = new JTextArea(sb.toString(), 10, 44);
+                    area.setEditable(false);
+                    area.setLineWrap(true);
+                    area.setWrapStyleWord(true);
+                    JOptionPane.showMessageDialog(DashboardAdmin.this, new JScrollPane(area),
+                            "Riwayat Status Reservasi #" + id, JOptionPane.INFORMATION_MESSAGE);
+                } catch (Exception ex) {
+                    JOptionPane.showMessageDialog(DashboardAdmin.this,
+                            "Gagal memuat riwayat: " + pesanError(ex), "Error", JOptionPane.ERROR_MESSAGE);
                 }
             }
         }.execute();
