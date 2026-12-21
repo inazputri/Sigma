@@ -1,11 +1,40 @@
 package sigma.gui;
 
-import java.awt.*;
-import java.awt.event.*;
+import java.awt.BasicStroke;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.GradientPaint;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.GridLayout;
+import java.awt.Image;
+import java.awt.Insets;
+import java.awt.RenderingHints;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
-import javax.swing.*;
+
+import javax.swing.Box;
+import javax.swing.BoxLayout;
+import javax.swing.Icon;
+import javax.swing.ImageIcon;
+import javax.swing.JButton;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JPasswordField;
+import javax.swing.JTextField;
+import javax.swing.JToggleButton;
+import javax.swing.SwingConstants;
+import javax.swing.SwingWorker;
 import javax.swing.border.EmptyBorder;
 
 import sigma.model.User;
@@ -24,10 +53,6 @@ public class LoginFrame extends JFrame {
     private final RoundedPasswordField passwordField;
     private final RoundedButton loginButton;
     private final JLabel statusLabel;
-    private final JLabel usernameAdmin;
-    private final JLabel passwordAdmin;
-    private final JLabel usernameMahasiswa;
-    private final JLabel passwordMahasiswa;
 
     public LoginFrame() {
         setTitle("SIGMA - Login");
@@ -93,17 +118,6 @@ public class LoginFrame extends JFrame {
         statusLabel.setForeground(Color.RED);
         statusLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
 
-        usernameAdmin = new JLabel("admin");
-        passwordAdmin = new JLabel("admin123");
-        usernameMahasiswa = new JLabel("mahasiswa");
-        passwordMahasiswa = new JLabel("mahasiswa123");
-
-        Font infoFont = new Font("SansSerif", Font.PLAIN, 12);
-        for (JLabel lbl : new JLabel[] { usernameAdmin, passwordAdmin, usernameMahasiswa, passwordMahasiswa }) {
-            lbl.setFont(infoFont);
-            lbl.setForeground(TEXT_MUTED);
-        }
-
         JPanel infoPanel = new JPanel(new GridLayout(2, 3, 6, 4));
         infoPanel.setOpaque(false);
         infoPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, 44));
@@ -115,13 +129,6 @@ public class LoginFrame extends JFrame {
         JLabel lblMhs = new JLabel("Mahasiswa:");
         lblMhs.setFont(new Font("SansSerif", Font.BOLD, 12));
         lblMhs.setForeground(TEXT_DARK);
-
-        infoPanel.add(lblAdmin);
-        infoPanel.add(usernameAdmin);
-        infoPanel.add(passwordAdmin);
-        infoPanel.add(lblMhs);
-        infoPanel.add(usernameMahasiswa);
-        infoPanel.add(passwordMahasiswa);
 
         card.add(titleLabel);
         card.add(Box.createVerticalStrut(8));
