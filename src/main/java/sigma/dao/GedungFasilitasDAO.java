@@ -38,7 +38,7 @@ public class GedungFasilitasDAO {
         List<Fasilitas> daftar = new ArrayList<>();
 
         String sql = """
-            SELECT f.*
+            SELECT f.facility_id, f.facility_name, f.description, bf.quantity
             FROM facilities f
             JOIN building_facilities bf
                 ON f.facility_id = bf.facility_id
@@ -57,7 +57,8 @@ public class GedungFasilitasDAO {
                     daftar.add(new Fasilitas(
                         rs.getLong("facility_id"),
                         rs.getString("facility_name"),
-                        rs.getString("description")
+                        rs.getString("description"),
+                        rs.getInt("quantity")
                     ));
                 }
             }

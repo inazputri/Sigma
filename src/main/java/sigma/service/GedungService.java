@@ -6,14 +6,18 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import sigma.dao.GedungDAO;
+import sigma.dao.GedungFasilitasDAO;
+import sigma.model.Fasilitas;
 import sigma.model.Gedung;
 
 public class GedungService {
 
     private final GedungDAO gedungDAO;
+    private final GedungFasilitasDAO gedungFasilitasDAO;
 
     public GedungService() {
         this.gedungDAO = new GedungDAO();
+        this.gedungFasilitasDAO = new GedungFasilitasDAO();
     }
 
     public GedungService(GedungDAO gedungDAO) {
@@ -25,6 +29,7 @@ public class GedungService {
         }
 
         this.gedungDAO = gedungDAO;
+        this.gedungFasilitasDAO = new GedungFasilitasDAO();
     }
 
     public List<Gedung> getAllGedung() throws SQLException {
@@ -33,6 +38,16 @@ public class GedungService {
 
     public List<Gedung> getGedungAktif() throws SQLException {
         return gedungDAO.findActive();
+    }
+
+    public List<Fasilitas> getFasilitasByGedung(long buildingId)
+            throws SQLException {
+        if (buildingId <= 0) {
+            throw new IllegalArgumentException(
+                "ID gedung tidak valid."
+            );
+        }
+        return gedungFasilitasDAO.tampilByGedung(buildingId);
     }
 
     public Optional<Gedung> getGedungById(long id)

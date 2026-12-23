@@ -18,6 +18,7 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.TableModel;
 import javax.swing.table.TableRowSorter;
 
+import sigma.model.Fasilitas;
 import sigma.model.Gedung;
 import sigma.model.Reservasi;
 import sigma.model.ReservationStatusHistory;
@@ -73,7 +74,7 @@ public class DashboardMahasiswa extends JFrame {
     private final JTable tblGedung = new JTable(modelGedung);
     private final JTable tblJadwal = new JTable(modelJadwal);
     private final JTable tblOverview = new JTable(modelJadwal);
-    private final JTextArea txtDetailGedung = new JTextArea(4, 30);
+    private final JTextArea txtDetailGedung = new JTextArea(8, 30);
 
     private final JComboBox<Gedung> cbGedung = new JComboBox<>();
     private final JTextField txtMulai = new JTextField("2026-12-25 08:00", 16);
@@ -81,6 +82,9 @@ public class DashboardMahasiswa extends JFrame {
     private final JSpinner spnPeserta = new JSpinner(new SpinnerNumberModel(50, 1, 5000, 5));
     private final JTextField txtKeperluan = new JTextField(25);
     private List<Gedung> daftarGedung = new ArrayList<>();
+    private int detailRequestSeq = 0;
+
+    private record DetailGedungData(List<Fasilitas> fasilitas, List<Reservasi> jadwal) {}
 
     public DashboardMahasiswa() {
         if (!SessionManager.hasRole("MAHASISWA")) {
@@ -566,6 +570,7 @@ public class DashboardMahasiswa extends JFrame {
     }
 
     private void tampilkanDetailGedung() {
+        final int requestId = ++detailRequestSeq;
         int viewRow = tblGedung.getSelectedRow();
         if (viewRow < 0) {
             txtDetailGedung.setText("Pilih salah satu baris gedung pada tabel untuk melihat detailnya.");
@@ -578,30 +583,45 @@ public class DashboardMahasiswa extends JFrame {
         String dasar = "Kode      : " + g.getBuildingCode() + "\n"
                 + "Nama      : " + g.getNamaGedung() + "\n"
                 + "Lokasi    : " + (g.getLocation() == null ? "-" : g.getLocation()) + "\n"
-                + "Deskripsi : " + (g.getDescription() == null ? "-" : g.getDescription()) + "\n"
-                + "Jadwal Terpesan: memuat...";
-        txtDetailGedung.setText(dasar);
+                + "Deskripsi : " + (g.getDescription() == null ? "-" : g.getDescription()) + "\n";
+        txtDetailGedung.setText(dasar
+                + "Fasilitas : memuat...\n"
+                + "Jadwal Terpesan: memuat...");
 
-        new SwingWorker<List<Reservasi>, Void>() {
+        new SwingWorker<DetailGedungData, Void>() {
             @Override
-            protected List<Reservasi> doInBackground() {
-                return reservationService.getJadwalGedung(g.getIdGedung());
+            protected DetailGedungData doInBackground() throws Exception {
+                List<Fasilitas> fasilitas = gedungService.getFasilitasByGedung(g.getIdGedung());
+                List<Reservasi> jadwal = reservationService.getJadwalGedung(g.getIdGedung());
+                return new DetailGedungData(fasilitas, jadwal);
             }
 
             @Override
             protected void done() {
+                if (requestId != detailRequestSeq) {
+                    return;
+                }
                 try {
-                    List<Reservasi> jadwal = get();
+                    DetailGedungData data = get();
                     StringBuilder sb = new StringBuilder();
-                    sb.append("Kode      : ").append(g.getBuildingCode()).append("\n")
-                            .append("Nama      : ").append(g.getNamaGedung()).append("\n")
-                            .append("Lokasi    : ").append(g.getLocation() == null ? "-" : g.getLocation()).append("\n")
-                            .append("Deskripsi : ").append(g.getDescription() == null ? "-" : g.getDescription()).append("\n")
-                            .append("Jadwal Terpesan (PENDING/APPROVED):");
-                    if (jadwal.isEmpty()) {
+                    sb.append(dasar).append("Fasilitas :");
+                    if (data.fasilitas().isEmpty()) {
+                        sb.append(" Belum ada data fasilitas.");
+                    } else {
+                        for (Fasilitas f : data.fasilitas()) {
+                            sb.append("\n  - ")
+                                    .append(f.getFacilityName())
+                                    .append(" (").append(f.getQuantity()).append(" unit)");
+                            if (f.getDescription() != null && !f.getDescription().isBlank()) {
+                                sb.append(" - ").append(f.getDescription());
+                            }
+                        }
+                    }
+                    sb.append("\nJadwal Terpesan (PENDING/APPROVED):");
+                    if (data.jadwal().isEmpty()) {
                         sb.append(" Belum ada jadwal terpesan.");
                     } else {
-                        for (Reservasi r : jadwal) {
+                        for (Reservasi r : data.jadwal()) {
                             sb.append("\n  - ")
                                     .append(r.getStartTime().format(DT_FORMAT))
                                     .append(" s/d ")
@@ -612,7 +632,9 @@ public class DashboardMahasiswa extends JFrame {
                     }
                     txtDetailGedung.setText(sb.toString());
                     txtDetailGedung.setCaretPosition(0);
-                } catch (Exception ignored) {
+                } catch (Exception ex) {
+                    txtDetailGedung.setText(dasar + "\nGagal memuat fasilitas & jadwal: " + pesanError(ex));
+                    txtDetailGedung.setCaretPosition(0);
                 }
             }
         }.execute();
